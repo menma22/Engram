@@ -17,6 +17,7 @@ ROOT = Path.cwd().resolve()
 LOCAL = ROOT / ".git" / "engram"
 SCRIPTS = ROOT / "skills" / "dreaming" / "scripts"
 JST = timezone(timedelta(hours=9))
+DREAM_STAGES = ("draft", "relate", "verify", "integrate", "tasks", "lessons", "project_rules", "profiles")
 
 
 def python(script, *args, cwd=ROOT):
@@ -112,7 +113,7 @@ def prepare(args):
                "--limit", str(args.limit), *extra)
         sessions = read(inputs / "manifest.json")["sessions"]
         review["sessions"] = {s["file"]: "" for s in sessions}
-        review["stages"] = {k: "" for k in ("draft", "relate", "verify", "integrate", "tasks")}
+        review["stages"] = {k: "" for k in DREAM_STAGES}
         info["inbox_count"] = len(items)
     elif mode == "timeline":
         info["date"] = day
@@ -144,7 +145,7 @@ def validate_review(info, run, work):
         if set(review["sessions"]) != {s["file"] for s in sessions}:
             raise ValueError("会話の数が一致しません")
         values = list(review["sessions"].values()) + [
-            review["stages"][k] for k in ("draft", "relate", "verify", "integrate", "tasks")]
+            review["stages"].get(k) for k in DREAM_STAGES]
         if not all(isinstance(v, str) and v.strip() for v in values):
             raise ValueError("検証・統合の記録が未完了です")
         list(filed(ROOT / "inbox", read(run / "inbox.json"), review["inbox"], work))

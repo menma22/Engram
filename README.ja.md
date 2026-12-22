@@ -25,12 +25,12 @@
 
 [フォーク](https://github.com/menma22/Engram/fork)して手元にクローンするか、[テンプレートから非公開リポジトリを作成](https://github.com/menma22/Engram/generate)してクローンします。Python 3.11 以降、Git、ログイン済みの [GitHub CLI](https://cli.github.com/) が必要です。
 
-クローンを Codex デスクトップアプリで開き、次のように依頼します。
+[AIの設定変更と元に戻す方法](SETUP.ja.md)を確認します。`python -B -X utf8 setup_engram.py plan` で、設定を変えずに対象のファイルを調べられます。クローンを Codex デスクトップアプリで開き、次のように依頼します。
 
 ```text
 SETUP.md に従って Engram を Codex と Claude Code に導入して。
 記憶は自分の非公開リポジトリに保存する。automations/README.md に従って
-定期実行3件を Codex に登録し、保存先と次回の実行時刻を確認して。
+定期実行4件を Codex に登録し、保存先と次回の実行時刻を確認して。
 ```
 
 手動で導入する場合はリポジトリのルートで実行します。
@@ -56,17 +56,24 @@ python -X utf8 setup_engram.py start
 | --- | --- | --- |
 | Dream | 毎日10時・20時 | 未処理の会話と資料から作る記事、人とAIのタスク |
 | Timeline | 毎日10時 | 前日分の日誌と変更ファイルへのリンク。Dream とは独立して作成 |
+| Skill Scout | 毎日11時 | 前回の確認以降の仕事から、新しいスキルと既存スキルの改善を本人に提案 |
 | Weekly | 日曜14時 | 重複や矛盾、古くなった情報、タグの揺れ、リンク切れの確認結果 |
 
 [記憶記事](skills/dreaming/references/記憶記事のひな形.md)は具体的な目的を一つ持ちます。見出し・小見出しで論点を分け、並列の項目は箇条書きに、順序が大切な手順は番号付きリストにします。関連資料にはリンクと関係の説明を添え、その次に原本出典を書きます。
 
 PRのマージは編集の記録です。本人が明示的に承認・却下するまで、記事の `human_approved` は `null` です。改訂時は同じファイルとIDを保ち、Gitで変化を追います。
 
+### 次のAIが迷わないために
+
+「なぜ24時間にしたのか」は判断の記録。「本番へ適用する前に試験中の条件を照合する」は次のAIに残す教訓。プロジェクトごとに [教訓](skills/dreaming/references/AI教訓のひな形.md) を `lessons-for-AI/` に1件1ファイルでまとめます。朝夕の統合で、本人が決めた案件のルールを `project.md` に、継続する希望とAIの役割を[プロフィール](profiles/README.md)に反映します。
+
+直近の仕事には日誌、案件にはプロジェクトの入口、手順には [スキル](skills/README.md) を使います。[参照先の早見表](AGENTS.md)・[設計の考え方](docs/agent-memory.md)・[第二の脳とAI記憶の比較](docs/memory-systems.ja.md)
+
 ### データの扱い
 
 [収集対象](skills/dreaming/references/collection.md)は手元にある Codex と Claude Code の会話です。任意で保存済みの ChatGPT 原本も指定できます。初回は過去の履歴も順に処理します。AIに渡す内容は設定したモデル提供者が処理するため、利用できる資料の範囲を先に確認してください。
 
-会話原本、下書き、処理位置、Inbox は Git の対象外です。検証後の記事と出典、保存が許された資料、日誌を非公開の GitHub に反映します。[導入と復旧](SETUP.md) · [運用手順](skills/dreaming/references/operations.md) · [記事の規則](skills/dreaming/references/article.md)
+会話原本、下書き、処理位置、Inbox は Git の対象外です。検証後の記事と出典、教訓、プロフィール、案件情報、保存が許された資料、日誌を非公開の GitHub に反映します。[導入と復旧](SETUP.md) · [運用手順](skills/dreaming/references/operations.md) · [記事の規則](skills/dreaming/references/article.md)
 
 ## Engram という名前
 

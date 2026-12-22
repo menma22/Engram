@@ -208,6 +208,8 @@ class DreamRunTest(unittest.TestCase):
         review = guard.read(review_path)
         review.update(reviewer="試験", privacy_checked=True, result="確認済み")
         review["sessions"]["session.json"] = "記録した"
+        for stage in ("lessons", "project_rules", "profiles"):
+            self.assertIn(stage, review["stages"])
         for stage in review["stages"]:
             review["stages"][stage] = "照合済み"
         for name, entry in review["inbox"].items():
@@ -215,6 +217,13 @@ class DreamRunTest(unittest.TestCase):
                 entry["hold"] = "未確認"
             else:
                 entry["to"] = SOURCE if name == "添付.txt" else ARTICLE
+        for required in ("lessons", "project_rules", "profiles"):
+            review["stages"][required] = ""
+            guard.write(review_path, review)
+            with self.assertRaisesRegex(ValueError, "検証・統合の記録"):
+                self.job("publish", key)
+            self.assertNotIn("create", self.calls)
+            review["stages"][required] = "照合済み"
         guard.write(review_path, review)
         guard.git(work, "remote", "set-url", "--push", "origin", "https://github.com/other/notes.git")
         with self.assertRaisesRegex(ValueError, "origin"):

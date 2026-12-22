@@ -4,8 +4,14 @@ import re
 import yaml
 
 PROJECTS = Path("projects")
-FOLDERS = ("knowledge", "原資料", "tasks")
-HEADINGS = ["目的と範囲", "現状", "決定", "未決事項"]
+LESSONS = "lessons-for-AI"
+ARTICLE_FOLDERS = ("knowledge", LESSONS)
+FOLDERS = (*ARTICLE_FOLDERS, "原資料", "tasks")
+AI_RULES = "このプロジェクト固有のAIへの指示とルール"
+HEADINGS = ["目的と範囲", "現状", "決定", "未決事項", AI_RULES]
+REFERENCES = Path(__file__).resolve().parents[1] / "references"
+ARTICLE_TEMPLATE = REFERENCES / "記憶記事のひな形.md"
+LESSON_TEMPLATE = REFERENCES / "AI教訓のひな形.md"
 GOAL_HEADINGS = ["成功指標", "目標値", "進捗", "達成条件"]
 COLUMNS = ["ID", "タスク", "担当", "重要度", "状態", "期限", "依存", "出典"]
 TABLES = {

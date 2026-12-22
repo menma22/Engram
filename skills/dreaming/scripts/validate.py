@@ -10,9 +10,10 @@ from uuid import UUID
 
 import yaml
 
-from registry import (ARTICLE_FIELDS, COLUMNS, END, FOLDERS, GOAL_HEADINGS,
-                      HEADINGS, START, STATES, TABLES, headings, project_map, read,
-                      relations, require, row, split_file, strings, table_header)
+from registry import (AI_RULES, ARTICLE_FIELDS, ARTICLE_TEMPLATE, COLUMNS, END, FOLDERS,
+                      GOAL_HEADINGS, HEADINGS, LESSONS, LESSON_TEMPLATE, START, STATES,
+                      TABLES, headings, project_map, read, relations, require, row,
+                      split_file, strings, table_header)
 
 INDEX = Path("project-list.md")
 LINK = re.compile(r"\[[^\]\n]*\]\((<[^>\n]+>|(?:[^() \n]|\([^()\n]*\))+)(?:\s+\"[^\"]*\")?\)")
@@ -21,8 +22,8 @@ SOURCE = ("サービス", "セッション", "メッセージ・時刻", "所在
 
 @cache
 def template_fields():
-    template = Path(__file__).resolve().parents[1] / "references" / "記憶記事のひな形.md"
-    return set(re.findall(r"<[^<>\n]+>", read(template)))
+    return {field for template in (ARTICLE_TEMPLATE, LESSON_TEMPLATE)
+            for field in re.findall(r"<[^<>\n]+>", read(template))}
 
 
 def rows(path):
@@ -104,6 +105,11 @@ def check_article(path, owner, projects, tags, types, ids):
     ids.add(uid)
     require(len(data["summary"]) <= 200 and data["type"] in types, "summary または type")
     require(data["project"] == owner, "project と保存先が不一致")
+    lessons = projects[owner]["folder"] / LESSONS
+    if path.is_relative_to(lessons):
+        require(path.parent == lessons, f"AI教訓は {LESSONS} 直下に置きます")
+        require(data["type"] == "lesson", "AI教訓は type: lesson")
+        require(data["title"] == path.stem, "AI教訓の title とファイル名が不一致")
     relations(data["related_projects"], "related_projects", owner, projects)
     require(strings(data["tag"], "tag") and set(data["tag"]) <= tags, "タグが空または未登録")
     strings(data["must_read_when"], "must_read_when")
@@ -165,14 +171,15 @@ def index_text(projects):
     return output + "\n## 一覧と関係\n\n" + table
 
 
-def entry_text(p, projects, articles, materials, incoming):
+def entry_text(p, projects, articles, lessons, materials, incoming):
     base = p["folder"]
     name = p["name"]
     path = base / "AGENTS.md"
     original = read(path)
     require(original.count(START) == original.count(END) == 1 and original.index(START) < original.index(END),
             f"{path} の自動生成区間を確認")
-    links = [link(base / "project.md", "概要と現状", base), link(INDEX, "全体の一覧", base)]
+    links = [link(base / "project.md", "概要と現状", base),
+             f"[AIへの指示とルール](project.md#{AI_RULES.lower()})", link(INDEX, "全体の一覧", base)]
     lines = [" / ".join(links), ""]
     for title, names in (("親", [p["parent"]]), ("子", [n for n, q in projects.items() if q["parent"] == name]),
                          ("依存先", p["depends_on"]), ("関連先", p["related_projects"])):
@@ -182,7 +189,8 @@ def entry_text(p, projects, articles, materials, incoming):
         lines.append("")
     lines += ["## タスク", "", " / ".join(
         link(base / "tasks" / f"{label}.md", label, base) for label in TABLES)]
-    for title, folder, files in (("記憶記事", "knowledge", articles), ("原資料", "原資料", materials)):
+    for title, folder, files in (("記憶記事", "knowledge", articles), ("AI教訓", LESSONS, lessons),
+                                ("原資料", "原資料", materials)):
         lines += ["", f"## [{title}]({folder}/)", ""]
         lines += ["- " + link(file, file.relative_to(base / folder).as_posix(), base)
                   for file in files] or ["まだありません。"]
@@ -233,9 +241,10 @@ def verify(write=False):
             require((base / child).is_dir() and not (base / child).is_symlink(), f"{base} の {child}")
         check_tasks(base)
         articles = files_in(base / "knowledge")
+        lessons = files_in(base / LESSONS)
         materials = files_in(base / "原資料")
         linked = set()
-        for path in articles:
+        for path in articles + lessons:
             require(path.suffix.lower() == ".md", f"非 Markdown は原資料へ {path}")
             try:
                 linked.update(check_article(path, name, projects, tags, types, ids))
@@ -246,7 +255,7 @@ def verify(write=False):
         for path in materials:
             require(path.suffix.lower() != ".md" and path.resolve() in linked,
                     f"記事から未参照または Markdown の原資料 {path}")
-        inventories[name] = articles, materials
+        inventories[name] = articles, lessons, materials
     for name, p in projects.items():
         base = p["folder"]
         target = base / "AGENTS.md"

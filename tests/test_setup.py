@@ -54,6 +54,17 @@ class SetupTests(unittest.TestCase):
         self.assertFalse((self.base / ".codex/AGENTS.md").exists())
         self.assertTrue(conflict.is_dir())
 
+    def test_failed_link_does_not_expand_collection(self):
+        config = setup.config_file(self.root)
+        with patch.object(setup, "target", return_value=("url", self.repo)):
+            setup.install(self.root, self.repo, "codex", None)
+            before = config.read_bytes()
+            (self.base / ".claude/skills/dreaming").mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "Existing skill"):
+                setup.install(self.root, self.repo, "both", self.base)
+        self.assertEqual(config.read_bytes(), before)
+        self.assertEqual(list(setup.read(config)["profiles"]), ["codex"])
+
     def test_unverified_target_writes_nothing(self):
         with patch.object(setup, "target", side_effect=ValueError("public")):
             with self.assertRaisesRegex(ValueError, "public"):
@@ -61,16 +72,34 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(setup.config_file(self.root).exists())
         self.assertFalse((self.base / ".codex").exists())
 
+    def test_plan_does_not_install_or_print_personal_instructions(self):
+        folder, filename = next(iter(setup.profiles("codex")))
+        folder.mkdir()
+        path = folder / filename
+        path.write_text("personal instructions", "utf-8")
+        plan = setup.plan("both")
+        self.assertEqual([item["action"] for item in plan], ["append Engram block", "create file"])
+        self.assertNotIn("personal instructions", str(plan))
+        self.assertEqual(path.read_text("utf-8"), "personal instructions")
+        self.assertFalse((folder / "skills").exists())
+        self.assertFalse((self.base / ".claude").exists())
+
     def test_rendered_jobs_bind_the_actual_private_clone(self):
         jobs = setup.jobs(self.root, self.repo)
-        self.assertEqual([j["at"] for j in jobs], [["10:00", "20:00"], ["10:00"], ["14:00"]])
-        self.assertEqual([j["days"] for j in jobs], ["daily", "daily", "sunday"])
-        for mode, job in zip(("dream", "timeline", "weekly"), jobs):
+        self.assertEqual([j["at"] for j in jobs], [["10:00", "20:00"], ["10:00"], ["14:00"], ["11:00"]])
+        self.assertEqual([j["days"] for j in jobs], ["daily", "daily", "sunday", "daily"])
+        for mode, job in zip(("dream", "timeline", "weekly", "skill-scout"), jobs):
             self.assertEqual(job["timezone"], "Asia/Tokyo")
             self.assertIn(str(self.root), job["prompt"])
             self.assertIn(self.repo, job["prompt"])
             self.assertTrue(job["prompt"].startswith("ENGRAM_AUTOMATION " + mode + "\n"))
-            self.assertIn("begin " + mode, job["prompt"])
+            if mode == "skill-scout":
+                self.assertIn("skill_scout.py begin", job["prompt"])
+                self.assertIn("finish RUN --reviewed", job["prompt"])
+                self.assertNotIn("publish", job["prompt"])
+                self.assertNotIn("run.py", job["prompt"])
+            else:
+                self.assertIn("begin " + mode, job["prompt"])
             self.assertNotRegex(job["prompt"], r"\{(?:worker|model|task|root|repository|mode)\}")
 
     def test_fork_does_not_push_before_verification(self):

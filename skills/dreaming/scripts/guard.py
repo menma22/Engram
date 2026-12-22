@@ -8,6 +8,8 @@ import time
 
 import yaml
 
+from registry import ARTICLE_FOLDERS
+
 
 def call(cwd, *args):
     result = subprocess.run(args, cwd=cwd, capture_output=True, encoding="utf-8", errors="replace")
@@ -76,7 +78,7 @@ def filed(inbox, items, mapping, work):
                 or git(work, "ls-files", "--", destination.relative_to(work).as_posix()) == ""):
             raise ValueError(f"未統合 {name}")
         if source.suffix.lower() == ".md":
-            if relative[-2] != "knowledge" or destination.suffix.lower() != ".md":
+            if relative[-2] not in ARTICLE_FOLDERS or destination.suffix.lower() != ".md":
                 raise ValueError(f"記事との対応を確認してください {name}")
         elif "原資料" not in relative or fingerprint != digest(destination):
             raise ValueError(f"原資料不一致 {name}")
@@ -101,15 +103,25 @@ SECRET = re.compile(
 
 
 def metadata(text):
-    return yaml.safe_load(text.lstrip("\ufeff").split("---", 2)[1])
+    return yaml.safe_load(re.split(r"(?m)^---[ \t]*$", text.lstrip("\ufeff"), maxsplit=2)[1])
 
 
 def guard(work, mode, base):
-    if git(work, "diff", "--cached", "--name-only", "--diff-filter=D", "-M", base):
-        raise ValueError("自動処理で削除は行いません。移動・統合を確認してください。")
-    names = git(work, "diff", "--cached", "--name-only", "-z", "-M", base).strip("\0").split("\0")
+    changes = iter(git(work, "diff", "--cached", "--name-status", "-z", "-M", base).split("\0"))
+    names = []
     allowed = {"tag-list.md", "type-list.md", "project-list.md"}
-    for name in filter(None, names):
+    if mode == "dream":
+        allowed.update({"profiles/user.md", "profiles/ai.md"})
+    for status in changes:
+        if not status:
+            continue
+        if status == "D":
+            raise ValueError("自動処理で削除は行いません。移動・統合を確認してください。")
+        original = next(changes)
+        name = next(changes) if status.startswith("R") else original
+        if original != name and not (original.startswith("projects/") and name.startswith("projects/")):
+            raise ValueError(f"自動統合の対象外の移動 {original} → {name}")
+        names.append(name)
         path = inside(work, name)
         parts = Path(name).parts
         if mode == "timeline":
@@ -117,7 +129,7 @@ def guard(work, mode, base):
                 raise ValueError(f"日誌以外の変更 {name}")
         elif name not in allowed and (parts[0] != "projects" or len(parts) < 3):
             raise ValueError(f"自動統合の対象外 {name}")
-        if (path.name == ".gitkeep" and path.parent.name in {"knowledge", "原資料"}
+        if (path.name == ".gitkeep" and path.parent.name in {*ARTICLE_FOLDERS, "原資料"}
                 and path.is_file() and path.stat().st_size == 0):
             continue
         if any(p.startswith(".") for p in parts) or not path.is_file():
@@ -135,13 +147,13 @@ def guard(work, mode, base):
             content = path.read_text(encoding="utf-8-sig")
             if SECRET.search(content):
                 raise ValueError(f"秘密情報の疑い {name}")
-            if "/knowledge/" in name and name.endswith(".md"):
-                if git(work, "ls-tree", "--name-only", base, "--", name):
-                    before = metadata(git(work, "show", f"{base}:{name}"))
+            if any(folder in parts for folder in ARTICLE_FOLDERS) and path.suffix.lower() == ".md":
+                if status != "A":
+                    before = metadata(git(work, "show", f"{base}:{original}"))
                     after = metadata(content)
                     for field in ["id", "created_at"]:
                         if before[field] != after[field]:
                             raise ValueError(f"{field} 変更不可 {name}")
                     if after["version"] not in (before["version"], before["version"] + 1):
                         raise ValueError(f"改訂番号を確認してください {name}")
-    return list(filter(None, names))
+    return names

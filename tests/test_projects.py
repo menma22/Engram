@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "dreaming" / "scripts"))
 import create_article
 import create_project
-from registry import ARTICLE_FIELDS, read, split_file
+from audit import audit
+from registry import (AI_RULES, ARTICLE_FIELDS, ARTICLE_TEMPLATE, FOLDERS, HEADINGS,
+                      LESSONS, LESSON_TEMPLATE, read, split_file)
 from validate import verify
 
 
@@ -31,6 +33,7 @@ class ProjectsTest(unittest.TestCase):
         self.base = Path("projects/親")
         self.knowledge = self.base / "knowledge"
         self.article = self.knowledge / "会話.md"
+        self.lesson = self.base / LESSONS / "先に実物を確認する.md"
 
     def test_nested_goal_project_and_index(self):
         run(create_project, "子", "--kind", "goal", "--parent", "親", "--summary", "子の目標")
@@ -47,12 +50,118 @@ class ProjectsTest(unittest.TestCase):
         self.assertIn("[孫](孫/AGENTS.md)", read(self.base / "goal-子/AGENTS.md"))
         self.assertIn("[記憶記事](knowledge/)", read(self.base / "AGENTS.md"))
         self.assertIn("[原資料](原資料/)", read(self.base / "AGENTS.md"))
+        for base in [self.base, self.base / "goal-子", self.base / "goal-子/孫"]:
+            self.assertEqual((base / "lessons-for-AI/.gitkeep").read_bytes(), b"")
+            self.assertIn("## このプロジェクト固有のAIへの指示とルール\n\n未設定", read(base / "project.md"))
+            entry = read(base / "AGENTS.md")
+            self.assertIn("[AI教訓](lessons-for-AI/)", entry)
+            self.assertIn("project.md#このプロジェクト固有のaiへの指示とルール", entry)
+        with self.assertRaises(SystemExit):
+            run(create_project, "lessons-for-AI", "--parent", "親", "--summary", "予約名")
         with self.assertRaises(SystemExit):
             run(create_project, "孫", "--summary", "重複名")
         path = self.base / "project.md"
         path.write_text(read(path).replace("depends_on: []", "depends_on: [孫]"), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "循環"):
             verify(True)
+
+    def test_upgrade_existing_preserves_content_and_can_be_repeated(self):
+        with patch.object(create_project, "HEADINGS", HEADINGS[:-1]), \
+                patch.object(create_project, "FOLDERS", tuple(f for f in FOLDERS if f != LESSONS)):
+            run(create_project, "旧目標", "--parent", "親", "--kind", "goal", "--summary", "既存の目標")
+            run(create_project, "旧案件", "--parent", "旧目標", "--summary", "進行中の案件")
+        goal = self.base / "goal-旧目標"
+        child = goal / "旧案件"
+        existing = self.base / "project.md"
+        rules = read(existing).replace(f"## {AI_RULES}\n\n未設定", f"## {AI_RULES}\n\n既存の指示を保つ。")
+        existing.write_text(rules, encoding="utf-8")
+        original = (goal / "project.md").read_bytes().replace(b"\n", b"\r\n")
+        original = b"\xef\xbb\xbf" + original
+        (goal / "project.md").write_bytes(original)
+        with (child / "project.md").open("a", encoding="utf-8") as stream:
+            stream.write(f"\n## {AI_RULES}\n\n## 記録\n\n残す内容\n")
+        article = self.material()
+        with self.assertRaisesRegex(ValueError, AI_RULES):
+            verify(True)
+        run(create_project, "--upgrade-existing")
+        self.assertEqual(verify(True), (3, 1))
+        self.assertEqual(read(existing), rules)
+        self.assertEqual((goal / "project.md").read_bytes(),
+                         original + f"\r\n## {AI_RULES}\r\n\r\n未設定\r\n".encode())
+        self.assertIn(f"## {AI_RULES}\n\n未設定\n\n## 記録\n\n残す内容", read(child / "project.md"))
+        self.assertEqual(read(self.article), article)
+        run(create_article, self.base / LESSONS / "project.md")
+        before = {p: p.read_bytes() for p in self.base.rglob("*") if p.is_file()}
+        run(create_project, "--upgrade-existing")
+        self.assertEqual(before, {p: p.read_bytes() for p in self.base.rglob("*") if p.is_file()})
+
+    def test_lesson_templates_and_unassigned_draft(self):
+        ordinary, special = read(ARTICLE_TEMPLATE), read(LESSON_TEMPLATE)
+        self.assertEqual(ordinary.split("\n---\n")[0].replace("type: decision", "type: lesson"),
+                         special.split("\n---\n")[0])
+        self.assertEqual(ordinary.split("## 原資料")[1], special.split("## 原資料")[1])
+        draft = Path("納品時は添付を開く.md")
+        with patch.object(create_article, "project_map", side_effect=AssertionError("未所属")):
+            run(create_article, "--draft", "--lesson", draft)
+        meta, body = split_file(draft, ARTICLE_FIELDS)
+        self.assertEqual((meta["type"], meta["title"], meta["project"]), ("lesson", draft.stem, "<PROJECT>"))
+        for heading in ["適用場面", "経験と原因", "次回の行動", "確認方法", "例外"]:
+            self.assertIn("## " + heading, body)
+
+    def test_lesson_and_knowledge_share_checks_index_and_audit(self):
+        self.lesson = self.base / LESSONS / "区切りの---が独立した行か確かめる.md"
+        run(create_project, "別の所属", "--summary", "横断して参照する")
+        with self.assertRaises(SystemExit):
+            run(create_article, "--lesson", self.lesson, self.article)
+        self.assertFalse(self.lesson.exists())
+        run(create_article, self.lesson, self.article)
+        meta, body = split_file(self.lesson, ARTICLE_FIELDS)
+        general = split_file(self.article, ARTICLE_FIELDS)[0]
+        self.assertEqual((meta["type"], meta["title"], meta["project"]), ("lesson", self.lesson.stem, "親"))
+        self.assertEqual(general["type"], "decision")
+        self.assertNotEqual(meta["id"], general["id"])
+        header = read(self.lesson).split("\n---\n")[0].replace("<登録タグ>", "Engram")
+        header = header.replace("<内容と必要な条件を200文字以内で要約>", "原本を開いて照合する。")
+        header = header.replace("related_projects: []", "related_projects: [別の所属]")
+        content = header.replace("as_of: null", "as_of: 2020-01-01") + """
+---
+
+添付資料の内容を伝える前に実物を開く。開けないときは未確認と伝える。
+
+## 出典・根拠
+
+実際に開くと異なる版だった。
+
+## 関連資料
+
+- [確認対象](../project.md) — 作業の範囲を確認できる。
+
+## 原本出典
+
+- サービス=試験 / セッション=1 / メッセージ・時刻=1 / 所在=試験 / 発言者=AI / 裏づける内容=実物の版
+"""
+        self.lesson.write_text(content, encoding="utf-8")
+        self.article.write_text(content, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "ID 重複"):
+            verify(True)
+        self.article.write_text(content.replace(meta["id"], general["id"]), encoding="utf-8")
+        self.assertEqual(verify(True), (2, 2))
+        self.assertIn(self.lesson.name, read(self.base / "AGENTS.md"))
+        self.assertIn("親/lessons-for-AI/" + self.lesson.name, read(Path("projects/別の所属/AGENTS.md")))
+        review = audit()
+        self.assertIn(self.lesson.as_posix(), review["old_as_of"])
+        self.assertEqual(set(review["similar_titles"][0]), {self.lesson.as_posix(), self.article.as_posix()})
+        for old, new, error in [
+            ("type: lesson", "type: decision", "type: lesson"),
+            (self.lesson.stem, "異なる題名", "title"),
+            ("実際に開くと異なる版だった。", body.splitlines()[0], "仮の値"),
+            ("../project.md", "../missing.md", "リンク切れ"),
+            ("発言者=AI", "発言者=", "6欄"),
+        ]:
+            with self.subTest(error=error):
+                self.lesson.write_text(content.replace(old, new), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, error):
+                    verify(True)
 
     def test_drafts_preflight_and_ids(self):
         for other in [self.article, self.base / "other.md", self.knowledge / "a.pdf",

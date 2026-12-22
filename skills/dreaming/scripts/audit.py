@@ -2,11 +2,11 @@
 from collections import defaultdict
 from datetime import date
 import json
-from pathlib import Path
 import re
 import unicodedata
 
 from guard import metadata
+from registry import ARTICLE_FOLDERS, PROJECTS
 
 
 def normalize(text):
@@ -17,7 +17,9 @@ def audit():
     matches = defaultdict(list)
     tags = defaultdict(set)
     result = {"old_as_of": [], "few_links": [], "review": []}
-    for p in sorted(Path("projects").glob("**/knowledge/*.md")):
+    for p in sorted(PROJECTS.rglob("*.[mM][dD]")):
+        if not any(folder in p.parts for folder in ARTICLE_FOLDERS):
+            continue
         name = p.as_posix()
         text = p.read_text(encoding="utf-8-sig")
         try:

@@ -143,18 +143,38 @@ def install(root, repository, clients, chatgpt_root):
     settings["profiles"] = {("codex" if doc == "AGENTS.md" else "claude"): str(folder.resolve())
                             for folder, doc in profiles(clients)}
     path.parent.mkdir(exist_ok=True)
+    bind(root, repository, clients)
     if not path.exists() or read(path) != settings:
         write(path, settings)
-    bind(root, repository, clients)
+
+
+def plan(clients):
+    """Show the local settings in scope before choosing a private clone."""
+    result = []
+    for profile, filename in profiles(clients):
+        path = profile / filename
+        link = profile / "skills/dreaming"
+        if path.is_symlink():
+            action = "inspect symlink first"
+        elif path.exists():
+            text = path.read_text("utf-8-sig")
+            instruction_text(text, "")
+            action = "replace Engram block" if BEGIN in text else "append Engram block"
+        else:
+            action = "create file"
+        result.append(dict(instructions=str(path), action=action, skill_link=str(link),
+                           link_exists=os.path.lexists(link)))
+    return result
 
 
 def jobs(root, repository):
     spec = read(root / "automations/jobs.json")
-    prompt = (root / "automations/prompt.md").read_text("utf-8").strip()
-    check([j["mode"] for j in spec["jobs"]] == ["dream", "timeline", "weekly"],
+    check([j["mode"] for j in spec["jobs"]] == ["dream", "timeline", "weekly", "skill-scout"],
           "Expected one definition per job.")
     result = []
     for job in spec["jobs"]:
+        filename = "skill-scout.md" if job["mode"] == "skill-scout" else "prompt.md"
+        prompt = (root / "automations" / filename).read_text("utf-8").strip()
         task = job["task"].format(**spec)
         result.append(dict(name=job["name"], days=job["days"], at=job["at"], timezone=spec["timezone"],
                            model=spec["model"], reasoningEffort=spec["reasoningEffort"],
@@ -165,13 +185,16 @@ def jobs(root, repository):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("start", "jobs", "check", "preview"))
+    parser.add_argument("command", choices=("plan", "start", "jobs", "check", "preview"))
     parser.add_argument("--clients", choices=("both", "codex", "claude"), default="both")
     parser.add_argument("--name", default="Engram-private", help="New private repository for a public fork")
     parser.add_argument("--destination", type=Path, help="New local folder for a public fork")
     parser.add_argument("--chatgpt-root", type=Path, help="Optional local archive with thread/turns JSON")
     args = parser.parse_args()
     root = ROOT
+    if args.command == "plan":
+        print(json.dumps(plan(args.clients), ensure_ascii=False, indent=2))
+        return
     if args.command == "preview":
         print(json.dumps(jobs(root, "example/Engram-private"), ensure_ascii=False, indent=2))
         return

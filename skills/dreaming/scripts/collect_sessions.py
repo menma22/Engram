@@ -10,6 +10,7 @@ import sqlite3
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple
 from uuid import uuid4
 
 from github_target import config
@@ -238,14 +239,26 @@ def revision(db):
     return db.execute("SELECT token FROM revision").fetchone()[0]
 
 
-def build(args, db):
+class Window(NamedTuple):
+    initial: datetime
+    since: datetime
+    until: datetime
+    include_older_files: bool = False
+
+
+def build(args, db, window=None):
     day = args.command == "day"
     start = args.date if day else args.since
     after = datetime.combine(start, datetime.min.time(), JST) if start else None
-    limit = None if day else args.limit
-    scan_limit = None if day else (args.scan_limit or max(100, limit * 8))
+    if window:
+        after = None if window.include_older_files else window.initial
+    bounded = not day and not window
+    if bounded:
+        scan_limit = args.scan_limit or max(100, args.limit * 8)
     pending = dict(files=[], seen=[], base=revision(db) if db else None)
     manifest = dict(command=args.command, sessions=[], errors=[], has_more=False, scanned=0)
+    if window:
+        manifest["skipped_old_files"] = 0
     known = dict()
     if db:
         known = {key: (mtime, size) for key, mtime, size in
@@ -259,10 +272,12 @@ def build(args, db):
         if known.get(key) == stamp:
             continue
         if after and stamp[0] < after.timestamp() * 1e9:
-            if not day:
+            if window:
+                manifest["skipped_old_files"] += 1
+            elif bounded:
                 manifest["has_more"] = True
             continue
-        if not day and (len(groups) >= limit or manifest["scanned"] >= scan_limit):
+        if bounded and (len(groups) >= args.limit or manifest["scanned"] >= scan_limit):
             manifest["has_more"] = True
             break
         manifest["scanned"] += 1
@@ -284,6 +299,14 @@ def build(args, db):
             at = datetime.fromisoformat(row["at"])
             if day and at.date() != start:
                 continue
+            if window:
+                # 遅れて保存された発言も初回の起点まで拾い、締切後の発言は次回読み直す。
+                if at < window.initial:
+                    continue
+                if at > window.until:
+                    deferred = True
+                    continue
+                row.update(day=at.date().isoformat(), late=at < window.since)
             token = digest((source, sid, row["message_id"], row["role"], row["text"]))
             if token in seen or (db and db.execute("SELECT 1 FROM seen WHERE token=?", (token,)).fetchone()):
                 continue
@@ -294,7 +317,8 @@ def build(args, db):
             row.update(source=source, session_id=sid, path=str(path))
             groups.setdefault((source, sid), []).append(row)
         if deferred:
-            manifest["has_more"] = True
+            if not window:
+                manifest["has_more"] = True
         else:
             pending["files"].append([key, *stamp])
     for (source, sid), rows in groups.items():
@@ -306,6 +330,8 @@ def build(args, db):
         manifest["sessions"].append(dict(source=source, id=sid, file=filename, count=len(rows),
                                          first_at=rows[0]["at"], last_at=rows[-1]["at"]))
     manifest["sessions"].sort(key=lambda s: s["last_at"], reverse=True)
+    if window:
+        manifest["truncated"] = sum(r.get("truncated", False) for rows in groups.values() for r in rows)
     if not day:
         pending.update(state=str(cursor(args.state)), seen=sorted(seen), batch_id=uuid4().hex)
         (args.out / "pending.json").write_text(encode(pending), encoding="utf-8")
@@ -314,16 +340,16 @@ def build(args, db):
                 errors=len(manifest["errors"]), has_more=manifest["has_more"])
 
 
-def collect(args):
+def collect(args, *, window=None):
     args.out.mkdir(parents=True, exist_ok=True)
     if any(args.out.iterdir()):
         raise ValueError("output dir must be empty")
     if args.command == "day" or not cursor(args.state).exists():
-        return build(args, None)
+        return build(args, None, window)
     uri = cursor(args.state).as_uri() + "?mode=ro"
     with contextlib.closing(sqlite3.connect(uri, uri=True)) as db:
         db.execute("BEGIN")
-        return build(args, db)
+        return build(args, db, window)
 
 
 def commit(args):

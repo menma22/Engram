@@ -1,0 +1,117 @@
+"""Engram のプロジェクトと記憶記事で共有する読み書き。"""
+from pathlib import Path
+import re
+import yaml
+
+PROJECTS = Path("projects")
+FOLDERS = ("knowledge", "原資料", "tasks")
+HEADINGS = ["目的と範囲", "現状", "決定", "未決事項"]
+GOAL_HEADINGS = ["成功指標", "目標値", "進捗", "達成条件"]
+COLUMNS = ["ID", "タスク", "担当", "重要度", "状態", "期限", "依存", "出典"]
+TABLES = {
+    "未完了": (["未着手", "進行中", "保留"], []),
+    "完了": (["完了"], ["完了日", "結果"]),
+    "中止": (["中止"], ["中止日", "中止理由"]),
+}
+STATES = [state for choices, _ in TABLES.values() for state in choices]
+PROJECT_FIELDS = "kind name status summary depends_on related_projects".split()
+ARTICLE_FIELDS = ("id title summary type tag project related_projects created_at as_of "
+                  "version human_approved must_read_when").split()
+START = "<!-- engram:links -->"
+END = "<!-- /engram:links -->"
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8-sig")
+
+
+def create(path, content):
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(content)
+
+
+def safe_name(value):
+    require(isinstance(value, str) and value.strip() and value == value.strip()
+            and not value.endswith(".") and not re.search(r'[<>:"/\\|?*\x00-\x1f]', value)
+            and not re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", value),
+            f"使えない名前 {value!r}")
+
+
+def project_name(name):
+    safe_name(name)
+    require(name.casefold() not in {f.casefold() for f in FOLDERS}
+            and not name.casefold().startswith("goal-"), f"予約名 {name}")
+
+
+class UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep)
+        require(len(result) == len(node.value), "YAML のキー重複")
+        return result
+
+
+def split_file(path, fields):
+    parts = re.split(r"(?m)^---[ \t]*$", read(path), maxsplit=2)
+    require(len(parts) == 3 and not parts[0], f"{path} の YAML 区切り")
+    data = yaml.load(parts[1], Loader=UniqueLoader)
+    require(isinstance(data, dict) and set(data) == set(fields),
+            f"{path} の項目は {' / '.join(fields)}")
+    return data, parts[2].strip()
+
+
+def headings(body):
+    parts = re.split(r"(?m)^##[ \t]+(.+?)\s*$", body)
+    return {key.strip(): value.strip() for key, value in zip(parts[1::2], parts[2::2])}
+
+
+def project_map():
+    result = {}
+    used = set()
+
+    def visit(base, parent):
+        for folder in sorted(base.iterdir()):
+            if folder.name in FOLDERS and parent:
+                continue
+            require(not folder.is_symlink(), f"リンク先を走査できません {folder}")
+            if not folder.is_dir():
+                continue
+            data, body = split_file(folder / "project.md", PROJECT_FIELDS)
+            name, kind = data["name"], data["kind"]
+            project_name(name)
+            require(kind in ("project", "goal") and
+                    folder.name == ("goal-" if kind == "goal" else "") + name,
+                    f"{folder} の kind または name")
+            require(name.casefold() not in used, f"登録名の重複 {name}")
+            used.add(name.casefold())
+            result[name] = dict(data, folder=folder, parent=parent, body=body)
+            visit(folder, name)
+
+    if PROJECTS.exists():
+        require(not PROJECTS.is_symlink(), "projects のリンクは使えません")
+        visit(PROJECTS, None)
+    return result
+
+
+def strings(values, field):
+    require(isinstance(values, list) and
+            all(isinstance(v, str) and v.strip() for v in values) and
+            len(set(values)) == len(values), f"{field} は重複のない文字列のリスト")
+    return values
+
+
+def relations(values, field, owner, projects):
+    for value in strings(values, field):
+        require(value in projects and value != owner, f"{field} の自己参照または未登録名 {value}")
+
+
+def row(columns):
+    return "| " + " | ".join(columns) + " |\n"
+
+
+def table_header(columns):
+    return row(columns) + row(["---"] * len(columns))

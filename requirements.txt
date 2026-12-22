@@ -1,0 +1,2 @@
+PyYAML>=6.0.2,<7
+zstandard>=0.23,<1; python_version < "3.14"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Engram"
+  short_description: "会話や資料を出典付きの記憶にまとめ、過去の判断や経緯を調べる"
+  default_prompt: "$dreaming で未整理の会話や資料を Engram の記憶記事とタスクにまとめてください。"

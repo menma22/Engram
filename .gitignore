@@ -1,0 +1,11 @@
+/inbox/*
+!/inbox/README.md
+!inbox/.gitkeep
+/.local/
+**/__pycache__/
+*.py[cod]
+.env
+.env.*
+Thumbs.db
+.DS_Store
+/.venv/

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unicodedata
 
-from registry import (ARCHIVE, ARTICLE_FIELDS, ARTICLE_FOLDERS, LIBRARY, PEOPLE,
+from registry import (ARCHIVE, ARTICLE_FIELDS, ARTICLE_FOLDERS, IDEAS, LIBRARY, PEOPLE,
                       is_link, project_map, read, split_file)
 
 
@@ -23,7 +23,7 @@ def entries(archive):
             yield path, name, "tasks", {}
         for path in sorted((base / "skills").rglob("SKILL.md")):
             yield path, name, "skill", {}
-    for folder in (PEOPLE, LIBRARY):
+    for folder in (IDEAS, PEOPLE, LIBRARY):
         for path in sorted(folder.rglob("*.md")):
             if "原資料" not in path.parts:
                 yield path, None, "article", {}

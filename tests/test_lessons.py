@@ -88,6 +88,19 @@ class LessonGuardTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "自動統合の対象外"):
             guard(self.work, "dream", base)
 
+    def test_idea_changes_stay_within_the_box(self):
+        base = git(self.work, "write-tree")
+        self.stage("ideas/試す.md", "---\nid: idea\ncreated_at: 2024-01-01\nversion: 1\nhuman_approved: null\n---\n")
+        for mode in ("dream", "weekly"):
+            self.assertEqual(guard(self.work, mode, base), ["ideas/試す.md"])
+        for mode in ("curate", "timeline"):
+            with self.assertRaises(ValueError):
+                guard(self.work, mode, base)
+        base = git(self.work, "write-tree")
+        self.stage("ideas/下層/試す.md", "例")
+        with self.assertRaises(ValueError):
+            guard(self.work, "dream", base)
+
     def test_library_people_and_material(self):
         base = git(self.work, "write-tree")
         header = "---\nid: original\ncreated_at: 2024-01-01\nversion: 1\nhuman_approved: null\n---\n"

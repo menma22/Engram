@@ -72,7 +72,7 @@ def execute(action, run=None, root=ROOT):
     report = folder / "report.json"
     cases = read(path)
     require(not SECRET.search(json.dumps(cases, ensure_ascii=False)), "設問に秘密情報の疑いがあります")
-    files = {p for p in git(root, "ls-files", "-z", "--", "projects", "library", "people", "archive", "timeline", "profiles").split("\0")
+    files = {p for p in git(root, "ls-files", "-z", "--", "projects", "ideas", "library", "people", "archive", "timeline", "profiles").split("\0")
              if p.endswith(".md") and not (root / p).is_symlink() and (root / p).is_file()}
     if action == "seal":
         require(not key.exists(), "設問は確定済みです")

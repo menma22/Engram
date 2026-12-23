@@ -12,7 +12,7 @@ import yaml
 
 from archive_links import LINK, markdown_links
 from registry import (AI_RULES, ARTICLE_FIELDS, ARTICLE_FOLDERS, ARTICLE_TEMPLATE, COLUMNS, END, FOLDERS,
-                      GOAL_HEADINGS, HEADINGS, KINDS, LESSONS, LIBRARY, PEOPLE, REFERENCES, is_link, LESSON_TEMPLATE, SKILL_FOLDERS,
+                      GOAL_HEADINGS, HEADINGS, IDEAS, KINDS, LESSONS, LIBRARY, PEOPLE, REFERENCES, is_link, LESSON_TEMPLATE, SKILL_FOLDERS,
                       START, STATES, TABLES, headings, project_map, read, relations, require, row,
                       split_file, strings, table_header)
 
@@ -24,7 +24,7 @@ SOURCE = ("サービス", "セッション", "メッセージ・時刻", "所在
 
 @cache
 def template_fields():
-    return {field for template in (ARTICLE_TEMPLATE, LESSON_TEMPLATE, *[REFERENCES / (name + "のひな形.md") for name in ("意思決定", "成功経験", "問い", "人物")])
+    return {field for template in (ARTICLE_TEMPLATE, LESSON_TEMPLATE, *[REFERENCES / (name + "のひな形.md") for name in ("意思決定", "成功経験", "問い", "人物", "アイデア")])
             for field in re.findall(r"<[^<>\n]+>", read(template))}
 
 
@@ -112,6 +112,7 @@ def check_article(path, owner, projects, tags, types, ids, people):
     require(data["project"] == owner, "project と保存先が不一致")
     persons = strings(data["people"], "people")
     require(set(persons) <= people.keys(), f"未登録の人物 {set(persons) - people.keys()}")
+    require((path.parent == IDEAS) == (data["type"] == "idea"), "アイデアは ideas 直下で type: idea")
     if path.parent == PEOPLE:
         require(data["type"] == "person" and persons == [path.stem], "人物の登録名・ファイル名・種類を照合")
     else:
@@ -278,7 +279,7 @@ def verify(write=False):
         try:
             targets, data = check_article(path, owner, projects, tags, types, ids, persons)
             for other in data["related_projects"]:
-                incoming[other].append((owner or ("人物" if path.parent == PEOPLE else "知識"), path))
+                incoming[other].append((owner or {PEOPLE: "人物", IDEAS: "アイデア"}.get(path.parent, "知識"), path))
             for person in data["people"]:
                 if path != persons[person]:
                     mentions[person].append(path)
@@ -286,6 +287,9 @@ def verify(write=False):
         except ValueError as exc:
             raise ValueError(f"{path} {exc}") from exc
 
+    for path in files_in(IDEAS):
+        require(path.parent == IDEAS, f"アイデアは ideas 直下 {path}")
+        inspect_article(path, None)
     for path in persons.values():
         inspect_article(path, None)
     if LIBRARY.exists() or LIBRARY_INDEX.exists():

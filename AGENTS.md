@@ -12,6 +12,7 @@ Codex と Claude Code は同じ記憶と運用手順を使う。利用者自身�
 
 | 知りたいこと | 最初に開く場所 | 確認すること |
 | --- | --- | --- |
+| 取り組むか未定の発想 | [アイデア](ideas/) で一案一記事 | 関連する案件は任意。採用や着手を推測しない |
 | 一般知識、学んだ内容 | [知識一覧](library-list.md) → 分野別の `library/` | 案件を越えて検索し、出典、前提、適用限界を確認 |
 | 人に関係する話 | [人物一覧](people-list.md) → 人物固有の記録と関連記事 | 同名を区別し、約束や会話の原本はリンク先で確認 |
 | 判断と実績 | 案件の `decisions/` と `successes/` → 既存の `knowledge/` | 決定者と時期、検証した結果、未決の問いは `type: question` |
@@ -28,6 +29,7 @@ Codex と Claude Code は同じ記憶と運用手順を使う。利用者自身�
 
 ```text
 profiles/                  user.md と ai.md
+ideas/<発想>.md            所属なしでも残せる案。Inbox の整理後も保持
 library/<分野>/<小分類>/   取り組みを前提としない知識。必要な深さだけ分類
 people/<登録名>.md          人物固有の記録。people-list.md から関連記事へ
 projects/<案件またはgoal-目標>/
@@ -69,6 +71,7 @@ automations/               定期処理の時刻と指示
 | 子案件を作る | `create_project.py "子" --parent "親" --summary "目的と範囲"` |
 | 通常プロジェクト直下に目標を作る | `create_project.py "目標名" --kind goal --parent "案件名" --summary "達成したい状態"` |
 | 記事を一括作成する | `create_article.py "projects/案件名/decisions/採用方針.md" "projects/案件名/successes/検証結果.md"` |
+| [アイデア](skills/dreaming/references/アイデアのひな形.md)を残す・探す | `create_article.py "ideas/具体的な発想.md"`、`search.py --type idea` |
 | 人物や知識を作る | `create_article.py "people/登録名.md" "library/物理学/量子力学/主題.md"`。分野のフォルダは先に作る |
 | 問いを残す | `create_article.py --type question "projects/案件名/knowledge/問いの内容.md"` |
 | 資料の一時保管 | `receive.py "案件名" "原本パス"` |

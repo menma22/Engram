@@ -64,7 +64,7 @@ def snapshot(inbox):
 
 
 def article_path(parts):
-    if parts[0] == "people":
+    if parts[0] in {"ideas", "people"}:
         return len(parts) == 2
     if parts[0] == "library":
         return len(parts) >= 3 and "原資料" not in parts[1:-1]
@@ -196,7 +196,7 @@ def guard(work, mode, base):
         elif mode == "curate":
             if not curate_path(work, path, parts, name, status, base):
                 raise ValueError(f"正午の自動統合の対象外 {name}")
-        elif mode in {"dream", "weekly"} and parts[0] in {"library", "people"}:
+        elif mode in {"dream", "weekly"} and parts[0] in {"ideas", "library", "people"}:
             if not (article_path(parts) if path.suffix.lower() == ".md" else material_path(parts)):
                 raise ValueError(f"自動統合の対象外 {name}")
         elif name not in allowed and (parts[0] != "projects" or len(parts) < 3):

@@ -55,6 +55,31 @@ class MemoryRoutingTest(unittest.TestCase):
         self.base = Path("projects/試験")
         self.note = self.base / "knowledge/記録.md"
 
+    def test_ideas_without_a_project_and_with_links(self):
+        idea = Path("ideas/仮の着想.md")
+        idea.parent.mkdir()
+        run(create_article, idea)
+        data, body = split_file(idea, ARTICLE_FIELDS)
+        self.assertEqual((data["type"], data["project"], data["related_projects"]), ("idea", None, []))
+        self.assertIn("## 発想のきっかけ", body)
+        complete(idea)
+        self.assertEqual(verify(write=True), (1, 1))
+        self.assertEqual([hit["path"] for hit in search("--type", "idea")], [idea.as_posix()])
+        self.assertEqual(search("--project", "試験", "--type", "idea"), [])
+        run(create_article, self.person)
+        complete(self.person)
+        complete(idea, related_projects=["試験"], people=[self.person.stem])
+        self.assertEqual(verify(write=True), (1, 2))
+        self.assertIn("../../ideas/仮の着想.md", read(self.base / "AGENTS.md"))
+        self.assertIn(idea.as_posix(), read(Path("people-list.md")))
+        hits = search("--project", "試験", "--type", "idea", "--person", self.person.stem)
+        self.assertEqual([h["path"] for h in hits], [idea.as_posix()])
+        for invalid in (dict(project="試験"), dict(type="fact"), dict(related_projects=["未登録"])):
+            complete(idea, project=None, type="idea", related_projects=[])
+            complete(idea, **invalid)
+            with self.assertRaises(ValueError):
+                verify(write=True)
+
     def test_count_and_json_through_non_utf8_pipe(self):
         other = self.note.with_name("追加.md")
         run(create_article, "--type", "fact", self.note, other)

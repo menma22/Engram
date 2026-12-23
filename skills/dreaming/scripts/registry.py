@@ -8,10 +8,11 @@ import yaml
 PROJECTS = Path("projects")
 ARCHIVE = Path("archive")
 LESSONS = "lessons-for-AI"
+IDEAS = Path("ideas")
 LIBRARY = Path("library")
 PEOPLE = Path("people")
 ARTICLE_FOLDERS = ("knowledge", LESSONS, "decisions", "successes")
-KINDS = {"decisions": "decision", "successes": "success", LESSONS: "lesson", "people": "person"}
+KINDS = {"ideas": "idea", "decisions": "decision", "successes": "success", LESSONS: "lesson", "people": "person"}
 SKILLS = "skills"
 SKILL_FOLDERS = (f"{SKILLS}/work", f"{SKILLS}/tools")
 FOLDERS = (*ARTICLE_FOLDERS, "原資料", "tasks", SKILLS)

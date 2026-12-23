@@ -8,7 +8,7 @@ import yaml
 
 from github_target import check_workspace
 from registry import (ARTICLE_FOLDERS, ARTICLE_TEMPLATE, LESSONS, LESSON_TEMPLATE,
-                      KINDS, LIBRARY, PEOPLE, REFERENCES, create, project_map, read, require, safe_name)
+                      IDEAS, KINDS, LIBRARY, PEOPLE, REFERENCES, create, project_map, read, require, safe_name)
 
 
 def main():
@@ -20,7 +20,7 @@ def main():
     parser.add_argument("paths", type=Path, nargs="+")
     parser.add_argument("--draft", action="store_true", help="所属を保留し、既存の記憶を読まずに下書きを作る")
     parser.add_argument("--lesson", action="store_true", help="AI教訓のひな形を使う。登録済みなら保存先から自動判別")
-    parser.add_argument("--type", choices=["decision", "success", "question", "person", "plan", "fact"])
+    parser.add_argument("--type", choices=["decision", "success", "question", "person", "plan", "fact", "idea"])
     args = parser.parse_args()
     paths = args.paths
     try:
@@ -43,6 +43,8 @@ def main():
             if args.draft:
                 owner = "<PROJECT>"
                 folder = LESSONS if args.lesson else resolved.parent.name
+            elif resolved.parent == IDEAS.absolute():
+                owner, folder = None, "ideas"
             elif resolved.parent == PEOPLE.absolute():
                 owner, folder = None, "people"
             elif resolved.is_relative_to(LIBRARY.absolute()):
@@ -58,10 +60,11 @@ def main():
             require(not args.lesson or kind == "lesson", f"AI教訓の保存先は {LESSONS} です {target}")
             require(not args.type or kind == args.type, f"種類と保存先が一致しません {target}")
             require(args.draft or kind != "person" or folder == "people", "人物は people 直下です")
+            require(args.draft or kind != "idea" or folder == "ideas", "アイデアは ideas 直下です")
             if kind == "lesson":
                 safe_name(target.stem)
             if kind not in templates:
-                files = {"lesson": LESSON_TEMPLATE, "decision": REFERENCES / "意思決定のひな形.md",
+                files = {"idea": REFERENCES / "アイデアのひな形.md", "lesson": LESSON_TEMPLATE, "decision": REFERENCES / "意思決定のひな形.md",
                          "success": REFERENCES / "成功経験のひな形.md", "person": REFERENCES / "人物のひな形.md",
                          "question": REFERENCES / "問いのひな形.md"}
                 template = read(files.get(kind, ARTICLE_TEMPLATE))

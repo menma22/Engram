@@ -55,6 +55,21 @@ class MemoryRoutingTest(unittest.TestCase):
         self.base = Path("projects/試験")
         self.note = self.base / "knowledge/記録.md"
 
+    def test_count_and_json_through_non_utf8_pipe(self):
+        other = self.note.with_name("追加.md")
+        run(create_article, "--type", "fact", self.note, other)
+        complete(self.note)
+        complete(other)
+        cmd = [sys.executable, "-B", "-X", "utf8", ROOT / "skills/dreaming/scripts/search.py",
+               "--project", "試験", "--type", "fact", "--limit", "1"]
+        self.assertEqual(subprocess.check_output([*cmd, "--count"]).strip(), b"2")
+        self.assertEqual(subprocess.check_output([*cmd, "--count", "--tag", "不一致"]).strip(), b"0")
+        raw = subprocess.check_output([*cmd, "--ascii"])
+        self.assertTrue(raw.isascii())
+        result = json.loads(raw.decode("cp932"))
+        self.assertEqual(len(result["hits"]), 1)
+        self.assertIn(result["hits"][0]["path"], [self.note.as_posix(), other.as_posix()])
+
     def test_person_and_library_indexes_and_search(self):
         run(create_article, self.person, self.fact)
         person, body = split_file(self.person, ARTICLE_FIELDS)

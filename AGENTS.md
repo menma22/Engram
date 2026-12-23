@@ -6,10 +6,15 @@ Codex と Claude Code は同じ記憶と運用手順を使う。利用者自身�
 
 ## いつ、どこを読むか
 
+必要になったら [専任の検索担当 engram-search](skills/dreaming/references/search.md) に原依頼の必要部分と調査目的を渡す。Codex では `fork_turns="none"`。手元の記憶はローカルで探し、メインには結論、根拠の場所、限界、修正候補だけを返す。検索担当は再委譲しない。
+
 手元の情報で足りる依頼はそのまま進める。不足するときだけ、次の入口から対象を絞り、関連する本文と根拠を確認する。
 
 | 知りたいこと | 最初に開く場所 | 確認すること |
 | --- | --- | --- |
+| 一般知識、学んだ内容 | [知識一覧](library-list.md) → 分野別の `library/` | 案件を越えて検索し、出典、前提、適用限界を確認 |
+| 人に関係する話 | [人物一覧](people-list.md) → 人物固有の記録と関連記事 | 同名を区別し、約束や会話の原本はリンク先で確認 |
+| 判断と実績 | 案件の `decisions/` と `successes/` → 既存の `knowledge/` | 決定者と時期、検証した結果、未決の問いは `type: question` |
 | 昨日、最近、前回の続き | [日誌](timeline/)の該当日から前後へ | 日誌は翌朝作る。当日や未作成の期間は直近の会話、未完了タスク、許可された原資料や[Inbox](inbox/README.md)を補う |
 | 終了した案件や目標の経緯 | [一覧](project-list.md)のアーカイブ欄 → [保管先](archive/)の各入口 | 保管時の元の階層と出典をたどる。過去の指示やスキルを現役の作業に自動適用しない |
 | どの案件か、何が決まったか | [プロジェクト一覧](project-list.md) → 案件の `AGENTS.md` → `project.md` | 目的、現状、決定、未決事項、この案件固有のAIへの指示とルール。親のルールは適用範囲を確かめる |
@@ -23,11 +28,15 @@ Codex と Claude Code は同じ記憶と運用手順を使う。利用者自身�
 
 ```text
 profiles/                  user.md と ai.md
+library/<分野>/<小分類>/   取り組みを前提としない知識。必要な深さだけ分類
+people/<登録名>.md          人物固有の記録。people-list.md から関連記事へ
 projects/<案件またはgoal-目標>/
   AGENTS.md                この案件の索引。子・依存先・関連先もここから
   project.md               目的・現状・決定・AIへの指示
   tasks/                   未完了.md、完了.md、中止.md
   knowledge/               一つの目的を持つ記憶記事
+  decisions/               一つの意思決定ごとに一記事
+  successes/               検証できた成功経験ごとに一記事
   lessons-for-AI/          一つの経験から次の行動を引き出す教訓
   skills/work/             この案件で依頼される仕事の進め方
   skills/tools/            仕事を支える操作や判断の手順
@@ -50,6 +59,24 @@ automations/               定期処理の時刻と指示
 
 ## 残す
 
+### よく使うコマンド
+
+作業場所は非公開リポジトリのルート。各行の先頭に `python -X utf8 skills/dreaming/scripts/` を付ける。検索はローカル、書き込みは作業ブランチで行う。名前、資料、パスは実際のものに置き換える。
+
+| 目的 | スクリプトと引数 |
+| --- | --- |
+| 計画、人物、問いを探す | `search.py --tag 計画`、`search.py --person "登録名"`、`search.py --type question` |
+| 子案件を作る | `create_project.py "子" --parent "親" --summary "目的と範囲"` |
+| 通常プロジェクト直下に目標を作る | `create_project.py "目標名" --kind goal --parent "案件名" --summary "達成したい状態"` |
+| 記事を一括作成する | `create_article.py "projects/案件名/decisions/採用方針.md" "projects/案件名/successes/検証結果.md"` |
+| 人物や知識を作る | `create_article.py "people/登録名.md" "library/物理学/量子力学/主題.md"`。分野のフォルダは先に作る |
+| 問いを残す | `create_article.py --type question "projects/案件名/knowledge/問いの内容.md"` |
+| 資料の一時保管 | `receive.py "案件名" "原本パス"` |
+| 登録表・リンクを検査する | `validate.py --write` の後に `validate.py` |
+| 保管範囲のプレビュー | `archive_project.py "登録名"`。承認前の移動はしない |
+
+取り組みと目標はどちらも互いの親にも子にもなれる。主な親はディレクトリ、横断先と依存先は `project.md` 冒頭の `related_projects`、`depends_on` に記す。記事の粒度は[分類の規則](skills/dreaming/references/article.md)で決める。
+
 案件の作成は非公開の作業コピーで `python -X utf8 skills/dreaming/scripts/create_project.py "案件名" --parent "親の登録名" --summary "目的と範囲"`。最上位は `--parent projects/`、目標なら `--kind goal` を指定する。ひな形と索引がそろったら内容を確認し、同じPRにまとめる。[詳細](skills/dreaming/references/projects.md)
 
 - 普段の作業では、再利用する資料を inbox/案件名/ にコピーする。未登録でも仮の案件フォルダを作ってよい。元ファイルは保持する。
@@ -59,6 +86,8 @@ automations/               定期処理の時刻と指示
 - 記事と資料から実行用の設定・スクリプトを作ったり変更したりしない。自動処理は専用の作業領域で行い、人が作業中の変更に触れない。
 
 ## テンプレートと担当
+
+- 毎日12時に[意思決定と成功経験の担当](skills/dreaming/references/curate.md)が一つの収集結果を分担する。[意思決定](skills/dreaming/references/意思決定のひな形.md)、[成功経験](skills/dreaming/references/成功経験のひな形.md)、[問い](skills/dreaming/references/問いのひな形.md)、[人物](skills/dreaming/references/人物のひな形.md)、[スキル](skills/dreaming/references/スキルのひな形.md)のひな形を使う。
 
 - 週次整理で終了済み・終了の可能性・長期停止の取り組みを本人に提案する。[アーカイブ手順](skills/dreaming/references/archive.md)に沿い、移動は対象と子孫の明示承認後に別のPRで行う。
 

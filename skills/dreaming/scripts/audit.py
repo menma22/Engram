@@ -8,7 +8,7 @@ import unicodedata
 
 from archive_candidates import INACTIVE_DAYS, archive_candidates
 from guard import metadata
-from registry import ARTICLE_FOLDERS, PROJECTS
+from registry import ARTICLE_FOLDERS, LIBRARY, PEOPLE, PROJECTS
 
 
 def normalize(text):
@@ -19,8 +19,8 @@ def audit(inactive_days=INACTIVE_DAYS):
     matches = defaultdict(list)
     tags = defaultdict(set)
     result = {"old_as_of": [], "few_links": [], "review": []}
-    for p in sorted(PROJECTS.rglob("*.[mM][dD]")):
-        if not any(folder in p.parts for folder in ARTICLE_FOLDERS):
+    for p in sorted(p for root in (PROJECTS, LIBRARY, PEOPLE) for p in root.rglob("*.[mM][dD]")):
+        if "原資料" in p.parts or (PROJECTS in p.parents and not any(f in p.parts for f in ARTICLE_FOLDERS)):
             continue
         name = p.as_posix()
         text = p.read_text(encoding="utf-8-sig")

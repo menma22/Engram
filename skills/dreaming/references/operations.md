@@ -19,7 +19,7 @@
 
 `run.py` は本体のルートで実行する。開始時に出力された `run` は実行の識別子、`work` は変更用コピー、`inputs` と `drafts` はそれぞれ入力と下書きの保存先。別ジョブの作業領域を混ぜない。パスはすべて引用する。
 
-1. `python -X utf8 skills/dreaming/scripts/run.py begin dream`。独立の日次は `begin timeline`、保守は `begin weekly`。日次は日本時間の前日を既定値とし、必要なら `--date YYYY-MM-DD` で再集計する。入力が取得できなければ未取得を記録する。
+1. `python -X utf8 skills/dreaming/scripts/run.py begin dream`。独立の日誌は `begin timeline`、正午の[意思決定と成功経験](curate.md)は `begin curate`、保守は `begin weekly`。日次は日本時間の前日を既定値とし、必要なら `--date YYYY-MM-DD` で再集計する。入力が取得できなければ未取得を記録する。
 2. スキルの各手順を行う。ドリーミングは未処理会話を小分けにして新しいものから扱う。未処理の続きと取り直す必要のある入力を区別する。ローカルの会話原本・資料を根拠として各記事から参照できるようにする。
 3. 変更は `work` 内に限定する。反映前に `python -X utf8 skills/dreaming/scripts/run.py check RUN` で検証する。`RUN` は開始時の `run` の値。実行のたびに最新の差分を確認し、根拠、担当者、本人承認、タグ、資料、機密、漏れを独立検証する。[担当別の手順](agents.md)に沿って `review.json` を記入する。
 4. 検証に合格し、利用者が非公開リポジトリへの反映を許可している場合に `python -X utf8 skills/dreaming/scripts/run.py publish RUN` を実行する。変更があればブランチの送信、PRの作成、マージ、同期、後処理まで進む。二重起動や通信障害時も他者のPRは変更しない。同時更新があれば最新の main と突き合わせて再検証する。

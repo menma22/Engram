@@ -8,7 +8,7 @@ import yaml
 
 from github_target import check_workspace
 from registry import (ARTICLE_FOLDERS, ARTICLE_TEMPLATE, LESSONS, LESSON_TEMPLATE,
-                      create, project_map, read, require, safe_name)
+                      KINDS, LIBRARY, PEOPLE, REFERENCES, create, project_map, read, require, safe_name)
 
 
 def main():
@@ -20,6 +20,7 @@ def main():
     parser.add_argument("paths", type=Path, nargs="+")
     parser.add_argument("--draft", action="store_true", help="所属を保留し、既存の記憶を読まずに下書きを作る")
     parser.add_argument("--lesson", action="store_true", help="AI教訓のひな形を使う。登録済みなら保存先から自動判別")
+    parser.add_argument("--type", choices=["decision", "success", "question", "person", "plan", "fact"])
     args = parser.parse_args()
     paths = args.paths
     try:
@@ -38,32 +39,48 @@ def main():
             check_workspace(resolved.parent)
             key = resolved.as_posix().casefold()
             require(key not in pending, f"保存先の重複 {target}")
+            require(not resolved.is_relative_to(Path("archive").resolve()), "保管済みです")
             if args.draft:
                 owner = "<PROJECT>"
-                lesson = args.lesson or resolved.parent.name == LESSONS
+                folder = LESSONS if args.lesson else resolved.parent.name
+            elif resolved.parent == PEOPLE.absolute():
+                owner, folder = None, "people"
+            elif resolved.is_relative_to(LIBRARY.absolute()):
+                parts = resolved.relative_to(LIBRARY.absolute()).parts
+                require(len(parts) >= 2 and "原資料" not in parts, "library の分野フォルダを指定してください")
+                owner, folder = None, "library"
             else:
                 root = next((p for p in resolved.parents if p in owners), None)
-                require(root, f"登録済みの knowledge または {LESSONS} 内を指定してください {target}")
+                require(root, f"登録済みの記事フォルダを指定してください {target}")
                 owner, folder = owners[root]
-                lesson = folder == LESSONS
-                require(not args.lesson or lesson, f"AI教訓の保存先は {LESSONS} です {target}")
-                require(not lesson or resolved.parent == root, f"AI教訓は {LESSONS} 直下に置きます {target}")
-            if lesson:
+                require(folder not in KINDS or resolved.parent == root, f"{folder} 直下に置きます {target}")
+            kind = KINDS.get(folder, args.type or ("fact" if folder == "library" else None))
+            require(not args.lesson or kind == "lesson", f"AI教訓の保存先は {LESSONS} です {target}")
+            require(not args.type or kind == args.type, f"種類と保存先が一致しません {target}")
+            require(args.draft or kind != "person" or folder == "people", "人物は people 直下です")
+            if kind == "lesson":
                 safe_name(target.stem)
-            if lesson not in templates:
-                template = read(LESSON_TEMPLATE if lesson else ARTICLE_TEMPLATE)
+            if kind not in templates:
+                files = {"lesson": LESSON_TEMPLATE, "decision": REFERENCES / "意思決定のひな形.md",
+                         "success": REFERENCES / "成功経験のひな形.md", "person": REFERENCES / "人物のひな形.md",
+                         "question": REFERENCES / "問いのひな形.md"}
+                template = read(files.get(kind, ARTICLE_TEMPLATE))
+                if kind in ("plan", "fact"):
+                    template = template.replace("type: decision", "type: " + kind)
                 keys = ['"<PROJECT>"', "<UUID>", "<ISO_DATETIME>"]
-                if lesson:
+                if kind in ("person", "lesson"):
                     keys.append('"<このMarkdown自体の具体的な目的>"')
                 require(all(template.count(key) == 1 for key in keys), "ひな形の先頭の項目を確認してください")
-                templates[lesson] = template
-            pending[key] = (target, owner, lesson)
-        for target, owner, lesson in pending.values():
+                templates[kind] = template
+            pending[key] = (target, owner, kind)
+        for target, owner, kind in pending.values():
             created_at = datetime.now().astimezone().isoformat(timespec="seconds")
-            draft = templates[lesson].replace("<UUID>", str(uuid4())).replace("<ISO_DATETIME>", created_at)
+            draft = templates[kind].replace("<UUID>", str(uuid4())).replace("<ISO_DATETIME>", created_at)
             draft = draft.replace('"<PROJECT>"', json.dumps(owner, ensure_ascii=False))
-            if lesson:
+            if kind in ("person", "lesson"):
                 draft = draft.replace('"<このMarkdown自体の具体的な目的>"', json.dumps(target.stem, ensure_ascii=False))
+            if kind == "person":
+                draft = draft.replace("people: []", "people: " + json.dumps([target.stem], ensure_ascii=False))
             create(target, draft)
             print(target.as_posix())
     except (OSError, ValueError, yaml.YAMLError) as exc:

@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "skills/dreaming/scripts"), *sys.path]):
     import collect_sessions as cs
     import skill_scout as scout
@@ -60,8 +62,85 @@ class SkillScoutTest(unittest.TestCase):
         self.assertEqual(len(self.rows), info["message_count"])
         return info
 
-    def finish(self, key):
+    def finish(self, key, *, fill=True):
+        review = self.job / key / "review.json"
+        if fill and review.is_file():
+            scout.write(review, {s["file"]: dict(requests=1, existing=[], work=[
+                dict(line=1, status="除外", reason="即答")]) for s in self.manifest["sessions"]})
         return scout.execute(scout.parse(["finish", key, "--reviewed"]), NOW)
+
+    def test_unreviewed_session_and_missing_reasons_block_completion(self):
+        append(self.file, item("単純な操作"))
+        append(self.folder / "two.jsonl", item("ありがとう"))
+        info = self.begin()
+        path = Path(info["review"])
+        self.assertEqual(path, self.inputs.parent / "review.json")
+        template = scout.read(path)
+        self.assertEqual(set(template), {s["file"] for s in self.manifest["sessions"]})
+        first, second = template
+        base = {second: dict(requests=0, existing=[], work=[])}
+        item_one = dict(line=1, status="除外", reason="単純操作")
+        done = dict(requests=1, existing=[], work=[item_one])
+        for row, message in [
+                (template, "既存スキル"),
+                (base, "対象会話"),
+                ({first: done, second: done, "extra": done}, "対象会話"),
+                ({**base, first: dict(done, requests=2)}, "依頼件数"),
+                ({**base, first: dict(done, requests=True)}, "依頼件数"),
+                ({**base, first: dict(done, existing=["見落とした手順"])}, "判定のない既存スキル"),
+                ({**base, first: dict(done, work=[dict(item_one, reason=" ")])}, "除外の理由"),
+                ({**base, first: dict(done, work=[dict(item_one, line=2)])}, "根拠行")]:
+            with self.subTest(row=row):
+                scout.write(path, row)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.finish(info["run"], fill=False)
+                self.assertFalse(cs.cursor(self.job).exists())
+        valid = {**base, first: done}
+        scout.write(path, valid)
+        self.assertTrue(self.begin()["resumed"])
+        self.assertEqual(scout.read(path), valid)
+        counts = self.finish(info["run"], fill=False)["counts"]
+        self.assertEqual(counts["work"]["除外"], 1)
+        self.assertEqual(sum(counts["tools"].values()), 0)
+
+    def test_first_attempt_and_existing_skill_review_are_counted_separately(self):
+        append(self.file, item("出展判断を引き継ぎたい"), item("費用が重複している"),
+               item("再集計して照合した", role="assistant"), item("会場名は？"))
+        skill = "skills/tools/costs/SKILL.md"
+        path = self.root / skill
+        path.parent.mkdir(parents=True)
+        original = b'---\nmetadata:\n  use_count: "3"\n---\n'
+        path.write_bytes(original)
+        info = self.begin()
+        file = self.manifest["sessions"][0]["file"]
+        review = Path(info["review"])
+        tool = dict(line=2, status="改善", skill=skill, reason="二重計上を本人が訂正", effect="合算前に重複を検出")
+        work = dict(line=3, status="新規", skill="skills/work/exhibit/SKILL.md",
+                    reason="複数案を比較して再集計", effect="比較方法を後任が再現", tools=[tool])
+        session = dict(requests=2, existing=[skill], work=[work, dict(line=4, status="除外", reason="即答")])
+        for change, message in [
+                (dict(tools=[dict(tool, skill="unknown")]), "既存スキル"),
+                (dict(tools=[dict(tool, reason="")]), "改善の理由"),
+                (dict(tools=[dict(tool, effect="")]), "再利用"),
+                (dict(skill=skill), "新規の提案先"),
+                (dict(effect=""), "再利用")]:
+            with self.subTest(change=change):
+                bad = dict(session, work=[dict(work, **change), session["work"][1]])
+                scout.write(review, {file: bad})
+                with self.assertRaisesRegex(ValueError, message):
+                    self.finish(info["run"], fill=False)
+                self.assertFalse(cs.cursor(self.job).exists())
+        scout.write(review, {file: session})
+        result = self.finish(info["run"], fill=False)
+        self.assertEqual(result, self.finish(info["run"], fill=False))
+        self.assertEqual(result["counts"]["work"], {"新規": 1, "改善": 0, "充足": 0, "要確認": 0, "除外": 1})
+        self.assertEqual(result["counts"]["tools"], {"新規": 0, "改善": 1, "充足": 0, "要確認": 0, "除外": 0})
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_template_starts_with_a_string_usage_count(self):
+        template = Path(__file__).resolve().parents[1] / "skills/dreaming/references/スキルのひな形.md"
+        header = yaml.safe_load(template.read_text(encoding="utf-8").split("---", 2)[1])
+        self.assertEqual(header["metadata"]["use_count"], "0")
 
     def test_early_run_resume_and_late_arrival_after_gap(self):
         second = timedelta(seconds=1)

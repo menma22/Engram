@@ -1,6 +1,7 @@
 """Prepare a private Engram checkout and bind the selected local agent clients."""
 import argparse
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT / SCRIPTS))
 
 from github_target import target
 from guard import call, git, read, write
+from registry import split_file
 
 BEGIN = "<!-- engram:begin -->"
 END = "<!-- engram:end -->"
@@ -90,6 +92,26 @@ def profiles(clients):
         yield Path(os.getenv("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser(), "CLAUDE.md"
 
 
+def search_path(profile, filename):
+    suffix = ".toml" if filename == "AGENTS.md" else ".md"
+    return profile / "agents" / ("engram-search" + suffix)
+
+
+def search_definition(root, path):
+    check(path.parent.resolve() == path.parents[1].resolve() / "agents"
+          and not path.is_symlink() and (not os.path.lexists(path) or path.is_file()),
+          f"Check linked or non-file agent at {path}")
+    template = root / "install/engram-search.md"
+    fields, instructions = split_file(template, ("name", "description", "tools"))
+    check(fields["name"] == "engram-search" and instructions, f"Check {template}")
+    if path.suffix == ".md":
+        return template.read_text("utf-8").format(root=root.as_posix()).encode("utf-8")
+    fields.pop("tools")
+    fields["developer_instructions"] = instructions.format(root=root.as_posix())
+    return "".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n"
+                   for key, value in fields.items()).encode("utf-8")
+
+
 def bind(root, repository, clients):
     template = (root / "install/global.md").read_text("utf-8").strip()
     content = template.format(repository=repository, root=root.as_posix(),
@@ -97,7 +119,9 @@ def bind(root, repository, clients):
     block = f"{BEGIN}\n{content}\n{END}"
     skill = root / "skills/dreaming"
     check((skill / "SKILL.md").is_file() and skill.resolve().is_relative_to(root), "Missing skill.")
-    changes = []
+    config = config_file(root)
+    previous = read(config).get("search_agents", {}) if config.exists() else {}
+    agents, links, changes = {}, [], []
     for profile, filename in profiles(clients):
         check(not profile.resolve().is_relative_to(root), "Keep the agent profile outside the repository.")
         link = profile / "skills/dreaming"
@@ -109,11 +133,25 @@ def bind(root, repository, clients):
         text = old.decode("utf-8")
         newline = "\r\n" if "\r\n" in text else "\n"
         new = instruction_text(text, block.replace("\n", newline)).encode("utf-8")
-        changes.append((link, dest, old, new))
+        links.append(link)
+        changes.append((dest, old, new))
+        agent = search_path(profile, filename)
+        definition = search_definition(root, agent)
+        existing = agent.read_bytes() if agent.exists() else None
+        key = str(agent.resolve())
+        check(existing is None or existing == definition or previous.get(key) == sha256(existing).hexdigest(),
+              f"Existing agent left untouched at {agent}")
+        agents[key] = sha256(definition).hexdigest()
+        changes.append((agent, existing, definition))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    for link, dest, old, new in changes:
+    for link in links:
         skill_link(link, skill)
-        if old != new:
+    for dest, old, new in changes:
+        if old is None:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open("xb") as out:
+                out.write(new)
+        elif old != new:
             check((dest.read_bytes() if dest.exists() else b"") == old, f"Changed during setup: {dest}")
             if old:
                 backup = config_file(root).parent / "backups" / stamp / dest.name
@@ -126,6 +164,7 @@ def bind(root, repository, clients):
                 shutil.copymode(dest, temp)
             temp.replace(dest)
         check(dest.read_bytes() == new, f"Check {dest}")
+    return agents
 
 
 def install(root, repository, clients, chatgpt_root):
@@ -143,7 +182,7 @@ def install(root, repository, clients, chatgpt_root):
     settings["profiles"] = {("codex" if doc == "AGENTS.md" else "claude"): str(folder.resolve())
                             for folder, doc in profiles(clients)}
     path.parent.mkdir(exist_ok=True)
-    bind(root, repository, clients)
+    settings["search_agents"] = bind(root, repository, clients)
     if not path.exists() or read(path) != settings:
         write(path, settings)
 
@@ -162,14 +201,16 @@ def plan(clients):
             action = "replace Engram block" if BEGIN in text else "append Engram block"
         else:
             action = "create file"
+        agent = search_path(profile, filename)
         result.append(dict(instructions=str(path), action=action, skill_link=str(link),
-                           link_exists=os.path.lexists(link)))
+                           link_exists=os.path.lexists(link), search_agent=str(agent),
+                           agent_exists=os.path.lexists(agent)))
     return result
 
 
 def jobs(root, repository):
     spec = read(root / "automations/jobs.json")
-    check([j["mode"] for j in spec["jobs"]] == ["dream", "timeline", "weekly", "skill-scout", "recall"],
+    check([j["mode"] for j in spec["jobs"]] == ["dream", "timeline", "weekly", "skill-scout", "recall", "curate"],
           "Expected one definition per job.")
     result = []
     for job in spec["jobs"]:
@@ -221,8 +262,13 @@ def main():
         check((profile / "skills/dreaming").samefile(root / "skills/dreaming"),
               f"Check the skill in {profile}")
         text = (profile / filename).read_text("utf-8-sig")
-        check(text.count(BEGIN) == text.count(END) == 1 and repository in text and
-              quote(root.as_posix(), safe="/:") in text, f"Check {profile / filename}")
+        block = text.partition(BEGIN)[2].partition(END)[0]
+        check(text.count(BEGIN) == text.count(END) == 1 and text.index(BEGIN) < text.index(END)
+              and repository in block and quote(root.as_posix(), safe="/:") in block
+              and "engram-search" in block, f"Check {profile / filename}")
+        agent = search_path(profile, filename)
+        expected = search_definition(root, agent)
+        check(agent.is_file() and agent.read_bytes() == expected, f"Check {agent}")
     print(json.dumps({"root": str(root), "repository": repository, "clients": args.clients,
                       "jobs_available": len(jobs(root, repository)),
                       "schedule_setup": str(root / "automations/README.md")}, ensure_ascii=False, indent=2))

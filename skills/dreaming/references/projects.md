@@ -11,12 +11,13 @@
 
 ## 置き方
 
-- プロジェクトは `projects/名前/`、目標は `projects/goal-名前/`。どちらも同じ構造で、直下にどちらの種類の子も何段でも持てる。登録名は全体で一意。目標も登録名に `goal-` を付けない。構造用の `knowledge`、`lessons-for-AI`、`原資料`、`tasks` は名前に使わない。
+- プロジェクトは `projects/名前/`、目標は `projects/goal-名前/`。どちらも同じ構造で、直下にどちらの種類の子も何段でも持てる。登録名は全体で一意。目標も登録名に `goal-` を付けない。構造用の `knowledge`、`lessons-for-AI`、`原資料`、`tasks`、`skills` は名前に使わない。
 - `project.md` がその取り組みの正本。先頭の YAML に `kind`（`project` か `goal`）、`name`（登録名）、`status`（未着手・進行中・保留・完了・中止）、`summary`（対象範囲の要約）、`depends_on`（前提になる取り組みの登録名のリスト）、`related_projects`（その他の関係先の登録名のリスト）を書く。関係がないリストは `[]`。依存は循環させない。親はフォルダから判定する。
 - 本文には「目的と範囲」「現状」「決定」「未決事項」「このプロジェクト固有のAIへの指示とルール」をレベル2の見出しで置く。目標では「成功指標」「目標値」「進捗」「達成条件」も設け、測り方、達成とする水準・期限、現時点の値と根拠、判定条件を書く。不明な数値は未設定と明記し、本人の目標値を推測しない。保留時は再開条件、終了時は日付・結果と根拠または中止理由を残す。
 - `lessons-for-AI/` に [AIの教訓](article.md#aiの教訓) を一教訓一ファイルで置く。
 - `knowledge/` に[記憶記事](article.md)の Markdown を置く。`原資料/` は Markdown 以外のファイル用。全ファイルを同じ取り組みの記憶記事から相対リンクで参照する。Git が空のフォルダを記録しないため、初期状態では空の `.gitkeep` があってもよい。
-- `AGENTS.md` は入口。説明や固有の注意は自動生成区間の外に書く。区間内の概要・上位・子・依存先・関連先、タスク表、記事、AIの教訓、原資料のリンクは一覧と同時に更新される。
+- `skills/work/<名前>/SKILL.md` に案件固有の仕事のマニュアル、`skills/tools/<名前>/SKILL.md` に仕事の一部を助ける補助スキルを置く。スキルは当該案件、子にも適用できる親（近い順）、[ルート](../../../skills/README.md)の順に探す。同じ手順の正本は一つに保ち、他の場所からはリンクする。空のフォルダも Git に残るように `.gitkeep` を置く。
+- `AGENTS.md` は入口。説明や固有の注意は自動生成区間の外に書く。区間内の概要・上位・子・依存先・関連先、タスク表、記事、AIの教訓、原資料、スキルのリンクは一覧と同時に更新される。
 
 ## テンプレートとAIへの指示
 
@@ -28,18 +29,22 @@
 
 ## 作成・更新
 
-作業コピーのルートで実行する。自動処理では今回の `work` を使う。親・依存先・関連先には既存の登録名を指定する。依存先と関連先はオプションを繰り返せる。
+作業コピーのルートで実行する。自動処理では今回の `work` を使う。登録名と概要を渡すと、1回の実行でひな形を作り、`project-list.md` と案件ごとの `AGENTS.md` の自動生成区間を同期する。親は `--parent` で既存の登録名か登録済みフォルダのパス（ルートからの相対パスまたは絶対パス）を指定する。最上位は `--parent projects/` または省略。依存先と関連先は登録名で指定し、オプションを繰り返せる。
 
 ```sh
-python -X utf8 skills/dreaming/scripts/create_project.py 読書 --summary "読書の記録と読書会の準備"
+python -X utf8 skills/dreaming/scripts/create_project.py 読書 --parent projects/ --summary "読書の記録と読書会の準備"
 python -X utf8 skills/dreaming/scripts/create_project.py 読了 --kind goal --parent 読書 --summary "今月の読了冊数を追う"
+python -X utf8 skills/dreaming/scripts/create_project.py 読書会 --parent projects/読書/goal-読了 --summary "次回の読書会を準備する"
+```
+
+例の名称や数値を実データとして使わない。作成された `project.md` を現状に合わせる。一覧はフォルダと各 `project.md` から作る。手で編集した後や、作成済みのひな形があって索引の同期だけ失敗した場合は、指摘された問題を直して次の2行を実行する。`--write` は一覧と入口のリンクだけを同期する。通常の検査では書き込まず、差分があればエラーになる。変更後は差分と、意味・根拠・リンクの内容を確認する。
+
+```sh
 python -X utf8 skills/dreaming/scripts/validate.py --write
 python -X utf8 skills/dreaming/scripts/validate.py
 ```
 
-例の名称や数値を実データとして使わない。最初に作成された `project.md` を現状に合わせる。一覧はフォルダと各 `project.md` から作る。手で二重に管理しない。`--write` は一覧と入口のリンクだけを同期する。通常の検査では書き込まず、差分があればエラーになる。変更後は差分と、意味・根拠・リンクの内容を確認する。
-
-以前の構成の取り組みに教訓フォルダと指示欄を追加する場合は、変更用コピーで `python -X utf8 skills/dreaming/scripts/create_project.py --upgrade-existing` を実行し、上記の `validate.py --write` と通常検査を続ける。既存記事の移動は不要。
+以前の構成では、変更用コピーで `python -X utf8 skills/dreaming/scripts/create_project.py --upgrade-existing` を実行し、上記の `validate.py --write` と通常検査を続ける。全案件・目標を先に調べ、予約名と既存の子案件やファイルが衝突する場合は書き込み前に止める。足りないスキル・教訓フォルダと固有の指示欄を補う。記入済みの指示、記事、タスク、スキルを保ち、同じ処理を再実行できる。
 
 ## タスク
 

@@ -169,17 +169,19 @@ def plan(clients):
 
 def jobs(root, repository):
     spec = read(root / "automations/jobs.json")
-    check([j["mode"] for j in spec["jobs"]] == ["dream", "timeline", "weekly", "skill-scout"],
+    check([j["mode"] for j in spec["jobs"]] == ["dream", "timeline", "weekly", "skill-scout", "recall"],
           "Expected one definition per job.")
     result = []
     for job in spec["jobs"]:
-        filename = "skill-scout.md" if job["mode"] == "skill-scout" else "prompt.md"
+        filename = {"skill-scout": "skill-scout.md", "recall": "recall.md"}.get(job["mode"], "prompt.md")
         prompt = (root / "automations" / filename).read_text("utf-8").strip()
         task = job["task"].format(**spec)
         result.append(dict(name=job["name"], days=job["days"], at=job["at"], timezone=spec["timezone"],
                            model=spec["model"], reasoningEffort=spec["reasoningEffort"],
                            prompt=prompt.format(mode=job["mode"], root=root, repository=repository,
                                                 model=spec["model"], task=task)))
+        if "interval_weeks" in job:
+            result[-1]["interval_weeks"] = job["interval_weeks"]
     return result
 
 

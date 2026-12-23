@@ -39,10 +39,6 @@ class ProjectsTest(unittest.TestCase):
         run(create_project, "子", "--kind", "goal", "--parent", "親", "--summary", "子の目標")
         run(create_project, "孫", "--parent", "子", "--depends-on", "親",
             "--related-project", "子", "--summary", "孫の範囲")
-        with self.assertRaisesRegex(ValueError, "索引"):
-            verify()
-        self.assertFalse(Path("project-list.md").exists())
-        self.assertEqual(verify(True), (3, 0))
         self.assertEqual(verify(), (3, 0))
         index = read(Path("project-list.md"))
         self.assertIn("    - [孫](projects/親/goal-子/孫/AGENTS.md)", index)
@@ -54,6 +50,10 @@ class ProjectsTest(unittest.TestCase):
             self.assertEqual((base / "lessons-for-AI/.gitkeep").read_bytes(), b"")
             self.assertIn("## このプロジェクト固有のAIへの指示とルール\n\n未設定", read(base / "project.md"))
             entry = read(base / "AGENTS.md")
+            for category in ("work", "tools"):
+                self.assertEqual((base / "skills" / category / ".gitkeep").read_bytes(), b"")
+                self.assertIn(f"(skills/{category}/)", entry)
+            self.assertIn("適用範囲の合う親", entry)
             self.assertIn("[AI教訓](lessons-for-AI/)", entry)
             self.assertIn("project.md#このプロジェクト固有のaiへの指示とルール", entry)
         with self.assertRaises(SystemExit):
@@ -65,13 +65,55 @@ class ProjectsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "循環"):
             verify(True)
 
+    def test_registered_parent_paths_and_explicit_root(self):
+        run(create_project, "独立", "--parent", "projects/", "--summary", "最上位")
+        run(create_project, "指標", "--kind", "goal", "--parent", "projects/独立", "--summary", "目標")
+        goal = Path("projects/独立/goal-指標")
+        run(create_project, "活動", "--parent", goal.absolute(), "--summary", "取り組み")
+        self.assertIn("[活動](活動/AGENTS.md)", read(goal / "AGENTS.md"))
+        self.assertIn("[指標](../AGENTS.md)", read(goal / "活動/AGENTS.md"))
+        self.assertEqual(verify(), (4, 0))
+        for name, parent in [("skills", "親"), ("SkIlLs", "projects/"), ("未登録", "projects/不明"),
+                             ("誤指定", "projects/親/skills"), ("範囲外", "../projects")]:
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                run(create_project, name, "--parent", parent, "--summary", "失敗する入力")
+        self.assertEqual(verify(), (4, 0))
+
+    def test_skill_collision_stops_before_upgrading_any_project(self):
+        with patch.object(create_project, "verify"), patch.object(create_project, "SKILL_FOLDERS", ()):
+            run(create_project, "旧親", "--summary", "先に確認する案件")
+            run(create_project, "旧子", "--parent", "旧親", "--summary", "後に確認する案件")
+        parent = Path("projects/旧親")
+        skills = parent / "旧子/skills"
+        (skills / "work").write_text("既存のファイル", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            run(create_project, "--upgrade-existing")
+        self.assertFalse((parent / "skills/work").exists())
+        self.assertEqual(read(skills / "work"), "既存のファイル")
+        self.assertFalse((skills / "tools").exists())
+
+    def test_reserved_skills_child_is_not_silently_hidden(self):
+        path = self.base / "skills/project.md"
+        path.write_text("旧構成の子案件", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "衝突"):
+            verify(True)
+        with self.assertRaises(SystemExit):
+            run(create_project, "--upgrade-existing")
+        self.assertEqual(read(path), "旧構成の子案件")
+
     def test_upgrade_existing_preserves_content_and_can_be_repeated(self):
         with patch.object(create_project, "HEADINGS", HEADINGS[:-1]), \
-                patch.object(create_project, "FOLDERS", tuple(f for f in FOLDERS if f != LESSONS)):
+                patch.object(create_project, "FOLDERS", tuple(f for f in FOLDERS if f not in (LESSONS, "skills"))), \
+                patch.object(create_project, "SKILL_FOLDERS", ()), patch.object(create_project, "verify"):
             run(create_project, "旧目標", "--parent", "親", "--kind", "goal", "--summary", "既存の目標")
             run(create_project, "旧案件", "--parent", "旧目標", "--summary", "進行中の案件")
         goal = self.base / "goal-旧目標"
         child = goal / "旧案件"
+        entry = child / "AGENTS.md"
+        entry.write_text(read(entry) + "\n手書きの注意\n", encoding="utf-8-sig", newline="\r\n")
+        skill = child / "skills/work/tasks/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("以前の手順", encoding="utf-8")
         existing = self.base / "project.md"
         rules = read(existing).replace(f"## {AI_RULES}\n\n未設定", f"## {AI_RULES}\n\n既存の指示を保つ。")
         existing.write_text(rules, encoding="utf-8")
@@ -85,6 +127,12 @@ class ProjectsTest(unittest.TestCase):
             verify(True)
         run(create_project, "--upgrade-existing")
         self.assertEqual(verify(True), (3, 1))
+        self.assertTrue(entry.read_bytes().startswith(b"\xef\xbb\xbf"))
+        self.assertTrue(entry.read_bytes().endswith("\r\n手書きの注意\r\n".encode()))
+        self.assertIn("(skills/work/)", read(entry))
+        self.assertEqual(read(skill), "以前の手順")
+        for folder in (goal / "skills/work", goal / "skills/tools", child / "skills/tools"):
+            self.assertEqual((folder / ".gitkeep").read_bytes(), b"")
         self.assertEqual(read(existing), rules)
         self.assertEqual((goal / "project.md").read_bytes(),
                          original + f"\r\n## {AI_RULES}\r\n\r\n未設定\r\n".encode())

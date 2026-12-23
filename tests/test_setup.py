@@ -86,9 +86,10 @@ class SetupTests(unittest.TestCase):
 
     def test_rendered_jobs_bind_the_actual_private_clone(self):
         jobs = setup.jobs(self.root, self.repo)
-        self.assertEqual([j["at"] for j in jobs], [["10:00", "20:00"], ["10:00"], ["14:00"], ["11:00"]])
-        self.assertEqual([j["days"] for j in jobs], ["daily", "daily", "sunday", "daily"])
-        for mode, job in zip(("dream", "timeline", "weekly", "skill-scout"), jobs):
+        self.assertEqual([j["at"] for j in jobs], [["10:00", "20:00"], ["10:00"], ["14:00"], ["11:00"], ["13:00"]])
+        self.assertEqual([j["days"] for j in jobs], ["daily", "daily", "sunday", "daily", "sunday"])
+        self.assertEqual([j.get("interval_weeks", 1) for j in jobs], [1, 1, 1, 1, 2])
+        for mode, job in zip(("dream", "timeline", "weekly", "skill-scout", "recall"), jobs):
             self.assertEqual(job["timezone"], "Asia/Tokyo")
             self.assertIn(str(self.root), job["prompt"])
             self.assertIn(self.repo, job["prompt"])
@@ -97,6 +98,10 @@ class SetupTests(unittest.TestCase):
                 self.assertIn("skill_scout.py begin", job["prompt"])
                 self.assertIn("finish RUN --reviewed", job["prompt"])
                 self.assertNotIn("publish", job["prompt"])
+                self.assertNotIn("run.py", job["prompt"])
+            elif mode == "recall":
+                self.assertIn("recall.py begin", job["prompt"])
+                self.assertIn("finish RUN", job["prompt"])
                 self.assertNotIn("run.py", job["prompt"])
             else:
                 self.assertIn("begin " + mode, job["prompt"])

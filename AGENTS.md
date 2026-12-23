@@ -16,7 +16,7 @@ Codex と Claude Code は同じ記憶と運用手順を使う。利用者自身�
 | 似た失敗を防ぐ | 案件の `lessons-for-AI/` | 適用場面、次回の行動、確認方法、例外。経験からの提案に本人の指示と同じ効力を与えない |
 | 判断の理由や原資料 | `knowledge/` → 関連資料 → 原本出典 | [種類](type-list.md)と[タグ](tag-list.md)で絞る。`related_projects` の案件も確認する。資料の説明から添付やURLへ |
 | 本人の継続的な希望、AIの役割 | [本人](profiles/user.md) または [AI](profiles/ai.md) | 仕事に必要な項目だけ。その時の依頼と適用範囲を照合する |
-| 再利用できる手順 | [スキル一覧と追加方法](skills/README.md) | 目的、発動条件、必要な権限、成功条件が今回も合うか |
+| 依頼された仕事・作業の補助 | 案件の `skills/work/` と `skills/tools/` → 適用範囲の合う親 → [共通のスキル](skills/README.md) | 目的、発動条件、必要な権限、成功条件が今回も合うか。関連先の手順や権限は自動で引き継がない |
 
 ## 構造
 
@@ -28,11 +28,15 @@ projects/<案件またはgoal-目標>/
   tasks/                   未完了.md、完了.md、中止.md
   knowledge/               一つの目的を持つ記憶記事
   lessons-for-AI/          一つの経験から次の行動を引き出す教訓
+  skills/work/             この案件で依頼される仕事の進め方
+  skills/tools/            仕事を支える操作や判断の手順
   原資料/                  PDF、画像等の実物
   <子プロジェクト>/         同じ構造を繰り返す
 timeline/YYYY-MM-DD.md     日付からたどる入口
 inbox/<案件>/              統合する前の資料。端末内のみ
-skills/<名前>/SKILL.md     繰り返し使う手順
+skills/work/               案件横断で使う仕事の手順
+skills/tools/              案件横断で使う補助手順
+skills/dreaming/           記憶システム自身の運用
 automations/               定期処理の時刻と指示
 ```
 
@@ -44,6 +48,8 @@ automations/               定期処理の時刻と指示
 
 ## 残す
 
+案件の作成は非公開の作業コピーで `python -X utf8 skills/dreaming/scripts/create_project.py "案件名" --parent "親の登録名" --summary "目的と範囲"`。最上位は `--parent projects/`、目標なら `--kind goal` を指定する。ひな形と索引がそろったら内容を確認し、同じPRにまとめる。[詳細](skills/dreaming/references/projects.md)
+
 - 普段の作業では、再利用する資料を inbox/案件名/ にコピーする。未登録でも仮の案件フォルダを作ってよい。元ファイルは保持する。
 - [統合スキル](skills/dreaming/SKILL.md)から[記憶記事のルール](skills/dreaming/references/article.md)・[プロジェクトと目標](skills/dreaming/references/projects.md)・[収集](skills/dreaming/references/collection.md)・[日次](skills/dreaming/references/timeline.md)・[運用手順](skills/dreaming/references/operations.md)に進む。
 - 記憶記事の本文は結論から始め、内容に合わせて見出し・小見出し・箇条書き・番号付きリストで整理する。
@@ -54,6 +60,6 @@ automations/               定期処理の時刻と指示
 
 - [通常記事](skills/dreaming/references/記憶記事のひな形.md)・[AIの教訓](skills/dreaming/references/AI教訓のひな形.md)は記事統合担当が朝夕に振り分ける。
 - [案件と目標の作り方](skills/dreaming/references/projects.md)と[プロフィールの更新方法](profiles/README.md)に従い、同じ Dream のプロジェクト担当が指示や役割の変更を点検する。共通ファイルの編集は統括に集める。
-- [前日の日誌](timeline/README.md)、[毎日のスキル候補](skills/dreaming/references/skill-scout.md)、週次整理は独立して行う。[定期実行](automations/README.md)と[担当別の手順](skills/dreaming/references/agents.md)を参照。
+- [前日の日誌](timeline/README.md)、[毎日のスキル候補](skills/dreaming/references/skill-scout.md)、週次整理、[隔週の引き継ぎ評価](skills/dreaming/references/recall.md)は独立して行う。[定期実行](automations/README.md)と[担当別の手順](skills/dreaming/references/agents.md)を参照。
 
 [設計と確認条件](docs/agent-memory.md) · [導入と復旧](SETUP.md) · [全体の説明](README.ja.md)

@@ -6,7 +6,9 @@ import yaml
 PROJECTS = Path("projects")
 LESSONS = "lessons-for-AI"
 ARTICLE_FOLDERS = ("knowledge", LESSONS)
-FOLDERS = (*ARTICLE_FOLDERS, "原資料", "tasks")
+SKILLS = "skills"
+SKILL_FOLDERS = (f"{SKILLS}/work", f"{SKILLS}/tools")
+FOLDERS = (*ARTICLE_FOLDERS, "原資料", "tasks", SKILLS)
 AI_RULES = "このプロジェクト固有のAIへの指示とルール"
 HEADINGS = ["目的と範囲", "現状", "決定", "未決事項", AI_RULES]
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
@@ -54,6 +56,19 @@ def project_name(name):
             and not name.casefold().startswith("goal-"), f"予約名 {name}")
 
 
+def is_link(path):
+    return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
+
+
+def check_skill_folders(base):
+    for child in (SKILLS, *SKILL_FOLDERS):
+        folder = base / child
+        require(not is_link(folder) and (not folder.exists() or folder.is_dir())
+                and not (folder / "project.md").exists()
+                and (child != SKILLS or not (folder / "tasks").is_dir()),
+                f"スキルの予約場所と既存の取り組み・ファイル・リンクが衝突しています {folder}")
+
+
 class UniqueLoader(yaml.SafeLoader):
     def construct_mapping(self, node, deep=False):
         result = super().construct_mapping(node, deep)
@@ -80,10 +95,12 @@ def project_map():
     used = set()
 
     def visit(base, parent):
+        if parent:
+            check_skill_folders(base)
         for folder in sorted(base.iterdir()):
             if folder.name in FOLDERS and parent:
                 continue
-            require(not folder.is_symlink(), f"リンク先を走査できません {folder}")
+            require(not is_link(folder), f"リンク先を走査できません {folder}")
             if not folder.is_dir():
                 continue
             data, body = split_file(folder / "project.md", PROJECT_FIELDS)
@@ -97,8 +114,8 @@ def project_map():
             result[name] = dict(data, folder=folder, parent=parent, body=body)
             visit(folder, name)
 
+    require(not is_link(PROJECTS), "projects のリンクは使えません")
     if PROJECTS.exists():
-        require(not PROJECTS.is_symlink(), "projects のリンクは使えません")
         visit(PROJECTS, None)
     return result
 

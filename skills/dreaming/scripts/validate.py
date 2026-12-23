@@ -11,8 +11,8 @@ from uuid import UUID
 import yaml
 
 from registry import (AI_RULES, ARTICLE_FIELDS, ARTICLE_TEMPLATE, COLUMNS, END, FOLDERS,
-                      GOAL_HEADINGS, HEADINGS, LESSONS, LESSON_TEMPLATE, START, STATES,
-                      TABLES, headings, project_map, read, relations, require, row,
+                      GOAL_HEADINGS, HEADINGS, LESSONS, LESSON_TEMPLATE, SKILL_FOLDERS,
+                      START, STATES, TABLES, headings, project_map, read, relations, require, row,
                       split_file, strings, table_header)
 
 INDEX = Path("project-list.md")
@@ -171,11 +171,15 @@ def index_text(projects):
     return output + "\n## 一覧と関係\n\n" + table
 
 
+def index_source(path):
+    return read(path) if path == INDEX else path.read_bytes().decode("utf-8")
+
+
 def entry_text(p, projects, articles, lessons, materials, incoming):
     base = p["folder"]
     name = p["name"]
     path = base / "AGENTS.md"
-    original = read(path)
+    original = index_source(path)
     require(original.count(START) == original.count(END) == 1 and original.index(START) < original.index(END),
             f"{path} の自動生成区間を確認")
     links = [link(base / "project.md", "概要と現状", base),
@@ -189,6 +193,8 @@ def entry_text(p, projects, articles, lessons, materials, incoming):
         lines.append("")
     lines += ["## タスク", "", " / ".join(
         link(base / "tasks" / f"{label}.md", label, base) for label in TABLES)]
+    lines += ["", "## スキル", "", "[仕事のマニュアル](skills/work/) / [補助スキル](skills/tools/)", "",
+              "この案件、適用範囲の合う親（近い順）、ルートの `skills/` の順に探す。共通の手順は複製せず正本を参照する。"]
     for title, folder, files in (("記憶記事", "knowledge", articles), ("AI教訓", LESSONS, lessons),
                                 ("原資料", "原資料", materials)):
         lines += ["", f"## [{title}]({folder}/)", ""]
@@ -197,7 +203,8 @@ def entry_text(p, projects, articles, lessons, materials, incoming):
     if incoming:
         lines += ["", "## 他の取り組みの関連記事", ""]
         lines += ["- " + link(file, f"{owner} / {file.stem}", base) for owner, file in incoming]
-    return original.partition(START)[0] + START + "\n" + "\n".join(lines) + "\n" + END + original.partition(END)[2]
+    newline = "\r\n" if "\r\n" in original else "\n"
+    return original.partition(START)[0] + newline.join([START, *lines, END]) + original.partition(END)[2]
 
 
 def files_in(folder):
@@ -237,7 +244,7 @@ def verify(write=False):
         for title in HEADINGS + (GOAL_HEADINGS if p["kind"] == "goal" else []):
             require(sections.get(title), f"{base} の見出し {title}")
         check_links(base / "project.md", p["body"])
-        for child in FOLDERS:
+        for child in (*FOLDERS, *SKILL_FOLDERS):
             require((base / child).is_dir() and not (base / child).is_symlink(), f"{base} の {child}")
         check_tasks(base)
         articles = files_in(base / "knowledge")
@@ -262,7 +269,7 @@ def verify(write=False):
         generated[target] = entry_text(p, projects, *inventories[name], incoming[name])
         check_links(target, generated[target], pending_index=True)
     generated[INDEX] = index_text(projects)
-    changes = [p for p, text in generated.items() if not p.exists() or read(p) != text]
+    changes = [p for p, text in generated.items() if not p.exists() or index_source(p) != text]
     require(write or not changes, "索引が古いので --write を実行 " + ", ".join(map(str, changes)))
     for path in changes:
         require(not path.is_symlink(), f"リンク先への書き込みを拒否 {path}")

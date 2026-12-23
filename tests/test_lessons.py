@@ -88,6 +88,57 @@ class LessonGuardTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "自動統合の対象外"):
             guard(self.work, "dream", base)
 
+    def test_library_people_and_material(self):
+        base = git(self.work, "write-tree")
+        header = "---\nid: original\ncreated_at: 2024-01-01\nversion: 1\nhuman_approved: null\n---\n"
+        book = self.stage("library/設計/原則.md", header)
+        person = self.stage("people/山田.md", header.replace("original", "person"))
+        material = self.stage("library/設計/原資料/添付.txt", "資料")
+        self.stage("people-list.md", "一覧")
+        self.stage("library-list.md", "一覧")
+        for mode in ("dream", "weekly"):
+            self.assertEqual(len(guard(self.work, mode, base)), 5)
+        mapping = {}
+        for p in [book, person, material]:
+            (self.inbox / p.name).write_bytes(p.read_bytes())
+            mapping[p.name] = {"to": p.relative_to(self.work).as_posix()}
+        self.assertEqual(len(list(filed(self.inbox, snapshot(self.inbox), mapping, self.work))), 3)
+        base = git(self.work, "write-tree")
+        self.stage("library/設計/原則.md", header.replace("original", "new"))
+        with self.assertRaisesRegex(ValueError, "id 変更不可"):
+            guard(self.work, "weekly", base)
+        for name in ("library/設計/添付.txt", "people/別/名前.md", "library/設計/skills/SKILL.md"):
+            base = git(self.work, "write-tree")
+            self.stage(name, "例")
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                guard(self.work, "dream", base)
+
+    def test_curate_limits_changes_and_approvals(self):
+        self.stage("projects/例/project.md", "概要")
+        self.stage("projects/例/AGENTS.md", "手書き\n<!-- engram:links -->\n<!-- /engram:links -->")
+        self.stage("tag-list.md", "一覧")
+        base = git(self.work, "write-tree")
+        record = "---\ntype: success\ntag: [新規]\npeople: [山田]\nhuman_approved: null\n---\n"
+        name = "projects/例/successes/成功.md"
+        self.stage(name, record)
+        self.stage("people/山田.md", record.replace("success", "person"))
+        self.stage("tag-list.md", "一覧\n| 新規 | 内容 |\n")
+        self.stage("projects/例/AGENTS.md", "手書き\n<!-- engram:links -->\n索引\n<!-- /engram:links -->")
+        self.assertEqual(len(guard(self.work, "curate", base)), 4)
+        self.stage(name, record.replace("null", "true"))
+        with self.assertRaisesRegex(ValueError, "本人承認"):
+            guard(self.work, "curate", base)
+        self.stage(name, record)
+        self.stage("tag-list.md", "一覧\n| 余分 | 内容 |\n")
+        with self.assertRaisesRegex(ValueError, "登録"):
+            guard(self.work, "curate", base)
+        for name in ("projects/例/AGENTS.md", "projects/例/project.md", "projects/例/knowledge/通常.md",
+                     "projects/例/skills/work/例/SKILL.md", "library/分野/資料.md", "people/山田.md"):
+            base = git(self.work, "write-tree")
+            self.stage(name, "手書き変更")
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "対象外|スキル"):
+                guard(self.work, "curate", base)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,7 +31,7 @@ Review [which AI settings will change](SETUP.md#before-installation) or run `pyt
 
 ```text
 Follow SETUP.md to install Engram for Codex and Claude Code. Use a private
-repository for my memory. Register and verify the five local Codex jobs
+repository for my memory. Register and verify the six local Codex jobs
 from automations/README.md. Report the private path and the next run times.
 ```
 
@@ -78,7 +78,7 @@ python -X utf8 skills/dreaming/scripts/create_project.py "Print edition" --paren
 
 The [entry point](AGENTS.md) tells a new agent where to look. Start with the timeline for recent work, narrow the search to the project, then follow the evidence. [Design notes](docs/agent-memory.md) · [Related work (Japanese)](docs/memory-systems.ja.md)
 
-### Five local jobs
+### Six local jobs
 
 | Job | Japan time | What changes |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ The [entry point](AGENTS.md) tells a new agent where to look. Start with the tim
 | **Weekly** | Sunday · 14:00 | Flags conflicting decisions, duplicate notes, stale information and broken links. Suggests finished or inactive projects and goals for [archiving](skills/dreaming/references/archive.md). |
 | **[Recall](skills/dreaming/references/recall.md)** | Every other Sunday · 13:00 | Tests whether another agent can find decisions, handle revisions, take over work, apply lessons and acknowledge missing evidence. |
 
-The [agent workflow](skills/dreaming/references/agents.md) separates drafting, linking, checking and integration. Dream, Timeline and Weekly use separate working copies and merge reviewed changes through private PRs. Skill Scout reports its findings to you without changing the repository. Dream advances its processing position only after confirming the result locally. [Recovery guide](skills/dreaming/references/operations.md)
+The [agent workflow](skills/dreaming/references/agents.md) separates drafting, linking, checking and integration. Dream, Timeline, Curate and Weekly use separate working copies and merge reviewed changes through private PRs. Skill Scout reports its findings to you without changing the repository. Dream advances its processing position only after confirming the result locally. [Recovery guide](skills/dreaming/references/operations.md)
 
 Weekly asks before archiving. Once you approve the project and its descendants, a separate change moves the whole folder to [archive/](archive/). The [project index](project-list.md) and each archived project preserve the original path back to its parents.
 
@@ -114,3 +114,7 @@ That is why the memory is made of files you can open, links you can follow and a
   <a href="SETUP.md">Installation</a> &nbsp; · &nbsp;
   <a href="docs/banner-prompt.md">Artwork</a>
 </p>
+
+## Find a memory
+
+Use the [search agent and command list](AGENTS.md) to follow a [person](people-list.md) across projects, look up [subject knowledge](library-list.md), or trace a decision to its source. The local search supports exact metadata filters and text matching.

@@ -54,6 +54,15 @@ class TargetTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "設定済み"):
             gt.target(self.root, "example/another")
 
+    def test_curate_work_uses_owner_config_with_its_own_origin(self):
+        self.path.write_text(json.dumps({"repository": REPO}), encoding="utf-8")
+        work = self.root / ".git/engram/curate/work"
+        (work / ".git").mkdir(parents=True)
+        (work / "setup_engram.py").touch()
+        with patch.object(gt, "origin") as origin:
+            gt.check_workspace(work / "projects/例/decisions")
+            origin.assert_called_once_with(work.resolve(), REPO)
+
     def test_bad_names_and_malformed_config_stop_before_github(self):
         for value in [None, {}, {"repository": ""}, {"repository": "example/.."},
                       {"repository": "example/notes/issues"}, {"repository": "example/n?x"}]:

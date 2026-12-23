@@ -34,7 +34,7 @@ def check_workspace(path: Path):
         if not (root / "setup_engram.py").is_file():
             return
         owner = root
-        if (root.name == "work" and root.parent.name in ("dream", "weekly", "timeline")
+        if (root.name == "work" and root.parent.name in ("dream", "weekly", "timeline", "curate")
                 and root.parent.parent.name == "engram" and root.parents[2].name == ".git"):
             owner = root.parents[3]
         expected = config(owner).get("repository")

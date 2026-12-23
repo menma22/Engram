@@ -11,7 +11,11 @@ from uuid import uuid4
 
 import collect_sessions as sessions
 import github_target
-from guard import digest, read, write
+from guard import digest, inside, read, write
+from registry import require
+
+
+STATUSES = ("新規", "改善", "充足", "要確認", "除外")
 
 
 def snapshot(inputs):
@@ -28,6 +32,58 @@ def intact(inputs, state):
 def source_settings():
     config = github_target.config(sessions.ROOT)
     return {k: config[k] for k in ("profiles", "chatgpt_root") if k in config}
+
+
+def prepare_review(folder):
+    path = inside(folder, "review.json")
+    if not path.exists():
+        manifest = read(folder / "inputs/manifest.json")
+        write(path, {s["file"]: dict(requests=None, existing=None, work=[]) for s in manifest["sessions"]})
+    return str(path)
+
+
+def summarize(manifest, review):
+    files = {s["file"]: s["count"] for s in manifest["sessions"]}
+    require(isinstance(review, dict) and review.keys() == files.keys(), "判定と対象会話が一致しません")
+    counts = {kind: dict.fromkeys(STATUSES, 0) for kind in ("work", "tools")}
+
+    def text(value):
+        return isinstance(value, str) and value.strip()
+
+    def assess(item, kind, where):
+        require(isinstance(item, dict) and item.get("status") in STATUSES, f"判定を確認してください {where}")
+        status = item["status"]
+        line = item.get("line")
+        require(type(line) is int and 1 <= line <= files[name], f"根拠行が範囲外です {where}")
+        require(text(item.get("reason")), f"{status}の理由が必要です {where}")
+        skill = item.get("skill")
+        if status == "新規":
+            require(text(skill) and skill not in existing, f"新規の提案先を確認してください {where}")
+        elif status in ("改善", "充足") or skill is not None:
+            require(skill in existing, f"照合した既存スキルを指定してください {where}")
+            assessed.add(skill)
+        if status in ("新規", "改善"):
+            require(text(item.get("effect")), f"再利用の効果が必要です {where}")
+        counts[kind][status] += 1
+        tools = item.get("tools", [])
+        require(isinstance(tools, list) and (kind == "work" or not tools), f"補助手順の指定が不正です {where}")
+        for i, tool in enumerate(tools, 1):
+            assess(tool, "tools", f"{where} tools {i}")
+
+    for name, session in review.items():
+        require(isinstance(session, dict) and set(session) == {"requests", "existing", "work"},
+                f"会話の判定を確認してください {name}")
+        existing = session.get("existing")
+        require(isinstance(existing, list) and all(map(text, existing)), f"既存スキルの照合が未完了です {name}")
+        work = session.get("work")
+        requests = session.get("requests")
+        require(isinstance(work, list) and type(requests) is int and requests == len(work),
+                f"依頼件数と仕事の判定数が一致しません {name}")
+        assessed = set()
+        for i, item in enumerate(work, 1):
+            assess(item, "work", f"{name} work {i}")
+        require(assessed == set(existing), f"判定のない既存スキルがあります {name}")
+    return counts
 
 
 def begin(job, state, now, *, refresh=False, include_older_files=False):
@@ -83,7 +139,7 @@ def begin(job, state, now, *, refresh=False, include_older_files=False):
 
 def finish(job, state, key):
     if key == state.get("last_run"):
-        return dict(run=key, until_jst=state["since"], phase="done")
+        return dict(run=key, until_jst=state["since"], phase="done", counts=state.get("counts"))
     active = state.get("active")
     if not active or active["run"] != key:
         raise ValueError("確認待ちの実行と一致しません。取得エラーを解消して begin で再取得してください")
@@ -92,9 +148,10 @@ def finish(job, state, key):
     inputs = job / key / "inputs"
     if not intact(inputs, state):
         raise ValueError("取得した会話または一覧に変更・欠落があります。begin で再取得してください")
+    counts = summarize(read(inputs / "manifest.json"), read(inside(inputs.parent, "review.json")))
     sessions.commit(argparse.Namespace(state=job, out=inputs))
-    state.update(since=active["until_jst"], last_run=key, active=None)
-    return dict(run=key, until_jst=state["since"], phase="done")
+    state.update(since=active["until_jst"], last_run=key, active=None, counts=counts)
+    return dict(run=key, until_jst=state["since"], phase="done", counts=counts)
 
 
 def execute(args, now):
@@ -117,6 +174,8 @@ def execute(args, now):
             raise ValueError("スキル提案の開始時と異なるリポジトリです")
         if args.command == "begin":
             result = begin(job, state, now, refresh=args.refresh, include_older_files=args.include_older_files)
+            if not result["errors"]:
+                result["review"] = prepare_review(job / result["run"])
         else:
             result = finish(job, state, args.run)
         db.execute("UPDATE job SET data=? WHERE id=1", (sessions.encode(state),))

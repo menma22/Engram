@@ -6,10 +6,12 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
 import time
 from uuid import uuid4
 
+import curate
 from github_target import origin, target
 from guard import archive, call, digest, filed, git, guard, inside, read, snapshot, write
 
@@ -18,6 +20,8 @@ LOCAL = ROOT / ".git" / "engram"
 SCRIPTS = ROOT / "skills" / "dreaming" / "scripts"
 JST = timezone(timedelta(hours=9))
 DREAM_STAGES = ("draft", "relate", "verify", "integrate", "tasks", "lessons", "project_rules", "profiles")
+TITLES = {"dream": "会話と資料を記憶へ統合", "timeline": "前日の活動と変更資料を日誌に整理",
+          "weekly": "記憶の週次保守", "curate": "意思決定と成功経験を案件ごとに整理"}
 
 
 def python(script, *args, cwd=ROOT):
@@ -79,6 +83,8 @@ def prepare(args):
             raise ValueError("実行開始時の送信先と一致しません")
         origin(work, repo)
         return info
+    if mode == "curate":
+        state = curate.position(job, repo, datetime.now(JST))
     base = sync()
     now = datetime.now(JST)
     day = args.date or (now.date() - timedelta(days=1)).isoformat()
@@ -115,6 +121,8 @@ def prepare(args):
         review["sessions"] = {s["file"]: "" for s in sessions}
         review["stages"] = {k: "" for k in DREAM_STAGES}
         info["inbox_count"] = len(items)
+    elif mode == "curate":
+        curate.collect(job, work, inputs, state, now, info, review)
     elif mode == "timeline":
         info["date"] = day
         python("collect_sessions", "day", "--date", day, "--out", str(inputs))
@@ -138,8 +146,11 @@ def prepare(args):
 
 def validate_review(info, run, work):
     review = read(run / "review.json")
-    if not (review.get("privacy_checked") is True and review.get("reviewer") and review.get("result")):
+    if not (review.get("privacy_checked") is True and all(isinstance(v, str) and v.strip()
+            for v in (review.get("reviewer"), review.get("result")))):
         raise ValueError("review.json の最終確認が必要です")
+    if info["mode"] == "curate":
+        curate.verify(info, run / "inputs", review)
     if info["mode"] == "dream":
         sessions = read(run / "inputs" / "manifest.json")["sessions"]
         if set(review["sessions"]) != {s["file"] for s in sessions}:
@@ -165,8 +176,7 @@ def propose(run, info, work):
         if prs:
             info["pr"] = prs[0]["number"]
         else:
-            title = {"dream": "会話と資料を記憶へ統合", "timeline": "前日の活動と変更資料を日誌に整理",
-                     "weekly": "記憶の週次保守"}[info["mode"]]
+            title = TITLES[info["mode"]]
             link = call(work, "gh", "pr", "create", "--draft", "--repo", "github.com/" + info["repo"], "--base", "main",
                         "--head", info["branch"], "--title", f"{title} ({info.get('date', info['started'][:10])})",
                         "--body", "出典と変更内容を照合し、形式と共有範囲を確認しました。実行記録 " + info["run"])
@@ -232,6 +242,8 @@ def finish(args):
         info.update(merged=propose(run, info, work), phase="merged")
         write(run / "job.json", info)
     sync(info["merged"])
+    if info["mode"] == "curate":
+        curate.acknowledge(job, run / "inputs", info)
     if info["mode"] == "dream":
         archive(ROOT / "inbox", read(run / "inbox.json"), info["approved_inbox"], ROOT, run / "processed")
         python("collect_sessions", "commit", "--state", str(job / "state"), "--out", str(run / "inputs"))
@@ -249,7 +261,7 @@ def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="action", required=True)
     start = sub.add_parser("begin")
-    start.add_argument("mode", choices=("dream", "timeline", "weekly"))
+    start.add_argument("mode", choices=tuple(TITLES))
     start.add_argument("--date")
     start.add_argument("--codex-session", help="単一の会話を手動で統合する場合だけ使用")
     start.add_argument("--limit", type=int, default=12)
@@ -258,7 +270,7 @@ def main():
     args = parser.parse_args()
     if not (ROOT / ".git").is_dir() or not SCRIPTS.is_dir():
         parser.error("Engramのローカルmain直下から実行してください")
-    if args.action != "begin" and not re.fullmatch(r"(dream|timeline|weekly)-\d{8}-\d{6}-[0-9a-f]{6}", args.run):
+    if args.action != "begin" and not re.fullmatch(rf"({'|'.join(TITLES)})-\d{{8}}-\d{{6}}-[0-9a-f]{{6}}", args.run):
         parser.error("開始時のrunを指定してください")
     with lock(args.mode if args.action == "begin" else args.run.split("-")[0]):
         result = prepare(args) if args.action == "begin" else finish(args)
@@ -268,5 +280,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, KeyError, IndexError) as error:
+    except (ValueError, OSError, KeyError, IndexError, sqlite3.Error) as error:
         sys.exit(str(error))

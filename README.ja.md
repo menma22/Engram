@@ -30,7 +30,7 @@
 ```text
 SETUP.md に従って Engram を Codex と Claude Code に導入して。
 記憶は自分の非公開リポジトリに保存する。automations/README.md に従って
-定期実行5件を Codex に登録し、保存先と次回の実行時刻を確認して。
+定期実行6件を Codex に登録し、保存先と次回の実行時刻を確認して。
 ```
 
 手動で導入する場合はリポジトリのルートで実行します。
@@ -56,7 +56,8 @@ python -X utf8 setup_engram.py start
 | --- | --- | --- |
 | Dream | 毎日10時・20時 | 未処理の会話と資料から作る記事、人とAIのタスク |
 | Timeline | 毎日10時 | 前日分の日誌と変更ファイルへのリンク。Dream とは独立して作成 |
-| Skill Scout | 毎日11時 | 初回も含め、目的のある依頼を全件確認。仕事と補助手順の新規・改善を本人に提案 |
+| Skill Scout | 毎日11時 | 繰り返しや試行錯誤に再現価値がある仕事と補助手順を選び、既存の改善案と新規案を本人に提示 |
+| [Curate](skills/dreaming/references/curate.md) | 毎日12時 | 意思決定と成功経験を別々の担当が確認し、一件一記事で整理 |
 | Weekly | 日曜14時 | 重複や矛盾、古くなった情報、タグの揺れ、リンク切れの確認結果と、終了・長期停止した案件や目標の[アーカイブ候補](skills/dreaming/references/archive.md) |
 | [Recall](skills/dreaming/references/recall.md) | 隔週日曜13時 | 別のAIが判断の更新や未決事項を含めて仕事を引き継げるか評価 |
 
@@ -91,3 +92,7 @@ python -X utf8 skills/dreaming/scripts/create_project.py "初版の印刷" --par
 チャットを閉じた後、何が残ってほしいか。決めた理由。その判断が変わる条件。もう一度確かめたい、本人の言葉。
 
 そのために、記憶は自分で読んで直せる Markdown に残します。使うAIが変わっても、自分の考えとその根拠を持っていけるように。
+
+## 記憶を引き出す
+
+[検索担当とコマンド](AGENTS.md)から案件・目標、[分野別の知識](library-list.md)、[人物](people-list.md)、日誌へ進めます。人物を入口にして、別々の案件での決定とその原典も確認できます。[分け方と検査条件](docs/memory-routing.ja.md)

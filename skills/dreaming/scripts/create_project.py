@@ -5,7 +5,7 @@ import re
 import yaml
 
 from github_target import check_workspace
-from registry import (AI_RULES, COLUMNS, END, FOLDERS, GOAL_HEADINGS, HEADINGS, LESSONS,
+from registry import (AI_RULES, ARTICLE_FOLDERS, COLUMNS, END, FOLDERS, GOAL_HEADINGS, HEADINGS, LESSONS,
                       PROJECTS, SKILLS, SKILL_FOLDERS, START, STATES, TABLES, create, headings,
                       is_link, project_map, project_name, relations, require, table_header)
 from validate import INDEX, verify
@@ -39,7 +39,16 @@ def upgrade_existing(projects):
                 and (not folder.exists() or folder.is_dir() and not (folder / "tasks").is_dir()),
                 f"既存のファイルまたはリンクを確認してください {base}")
     for p in projects.values():
-        prepare_folders(p["folder"], (LESSONS, SKILLS, *SKILL_FOLDERS))
+        prepare_folders(p["folder"], (*ARTICLE_FOLDERS, SKILLS, *SKILL_FOLDERS))
+        for folder in ARTICLE_FOLDERS:
+            for file in (p["folder"] / folder).rglob("*.md"):
+                require(not is_link(file) and file.resolve().is_relative_to(p["folder"].resolve()),
+                        f"リンクは変更できません {file}")
+                raw = file.read_bytes()
+                header = raw.split(b"\n---", 1)[0]
+                if not re.search(rb"(?m)^people:", header) and re.search(rb"(?m)^project:", header):
+                    newline = b"\r\n" if b"\r\n" in header else b"\n"
+                    file.write_bytes(re.sub(rb"(?m)^project:", b"people: []" + newline + b"project:", raw, count=1))
         sections = headings(p["body"])
         if sections.get(AI_RULES):
             continue
@@ -76,9 +85,9 @@ def main():
             require(not is_link(target) and (not target.exists() or target.is_file()),
                     f"索引の書き込み先を確認してください {target}")
         if args.upgrade_existing:
-            require(projects, "登録された取り組みがありません")
-            upgrade_existing(projects)
-            print(f"取り組み {len(projects)} 件を確認しました。validate.py --write で入口を更新してください。")
+            require(registered, "登録された取り組みがありません")
+            upgrade_existing(registered)
+            print(f"取り組み {len(registered)} 件を確認しました。validate.py --write で入口を更新してください。")
             return
         name = args.name
         project_name(name)

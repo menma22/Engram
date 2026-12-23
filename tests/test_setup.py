@@ -1,10 +1,16 @@
+import contextlib
+import io
+import json
 import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -35,16 +41,79 @@ class SetupTests(unittest.TestCase):
         with patch.object(setup, "target", return_value=("url", self.repo)):
             setup.install(self.root, self.repo, "both", self.base)
             first = {p: p.read_bytes() for p in originals}
+            codex = self.base / ".codex/agents/engram-search.toml"
+            claude = self.base / ".claude/agents/engram-search.md"
+            definitions = {p: p.read_bytes() for p in (codex, claude)}
+            role = tomllib.loads(definitions[codex].decode())
+            _, header, instructions = definitions[claude].decode().split("---", 2)
+            fields = yaml.safe_load(header)
+            self.assertEqual(role["name"], "engram-search")
+            self.assertEqual(role["name"], fields["name"])
+            self.assertEqual(role["description"], fields["description"])
+            self.assertEqual(role["developer_instructions"], instructions.strip())
+            self.assertIn(self.root.as_posix(), instructions)
+            self.assertIn("skills/dreaming/references/search.md", instructions)
+            self.assertIn("skills/dreaming/scripts/search.py", instructions)
             setup.install(self.root, self.repo, "both", None)
+            self.assertEqual(definitions, {p: p.read_bytes() for p in definitions})
             for doc, data in originals.items():
                 self.assertTrue(first[doc].startswith(data))
                 self.assertEqual(doc.read_bytes(), first[doc])
                 self.assertEqual(doc.read_text("utf-8").count(setup.BEGIN), 1)
+                self.assertIn('fork_turns="none"', doc.read_text("utf-8"))
+                self.assertIn("engram-search", doc.read_text("utf-8"))
                 self.assertTrue((doc.parent / "skills/dreaming").samefile(self.root / "skills/dreaming"))
             self.assertEqual(setup.read(setup.config_file(self.root))["chatgpt_root"], str(self.base))
             self.assertEqual(setup.read(setup.config_file(self.root))["profiles"],
                              {"codex": str(self.base / ".codex"), "claude": str(self.base / ".claude")})
             self.assertEqual(len(list((self.root / ".git/engram/backups").rglob("*.md"))), 2)
+
+    def test_unrelated_agent_stops_before_installing_either_profile(self):
+        agent = self.base / ".claude/agents/engram-search.md"
+        agent.parent.mkdir(parents=True)
+        agent.write_bytes(b"personal agent")
+        with patch.object(setup, "target", return_value=("url", self.repo)):
+            with self.assertRaisesRegex(ValueError, "Existing agent"):
+                setup.install(self.root, self.repo, "both", None)
+        self.assertEqual(agent.read_bytes(), b"personal agent")
+        self.assertFalse((self.base / ".codex").exists())
+        self.assertFalse(setup.config_file(self.root).exists())
+
+    def test_only_unedited_installed_agents_are_updated(self):
+        agent = self.base / ".codex/agents/engram-search.toml"
+        with patch.object(setup, "target", return_value=("url", self.repo)):
+            setup.install(self.root, self.repo, "codex", None)
+            original = agent.read_bytes()
+            with (self.root / "install/engram-search.md").open("a", encoding="utf-8") as source:
+                source.write("\nNew instructions.\n")
+            setup.install(self.root, self.repo, "codex", None)
+            self.assertIn("New instructions.", agent.read_text("utf-8"))
+            backup, = (self.root / ".git/engram/backups").rglob(agent.name)
+            self.assertEqual(backup.read_bytes(), original)
+            agent.write_bytes(b"personal changes")
+            with self.assertRaisesRegex(ValueError, "Existing agent"):
+                setup.install(self.root, self.repo, "codex", None)
+            self.assertEqual(agent.read_bytes(), b"personal changes")
+        self.assertFalse((self.base / ".claude").exists())
+
+    def test_check_verifies_the_installed_agent_and_instructions(self):
+        with patch.object(setup, "target", return_value=("url", self.repo)), \
+                patch.object(setup, "ensure_main"), patch.object(setup, "ROOT", self.root), \
+                patch.object(sys, "argv", ["setup_engram.py", "check", "--clients", "claude"]):
+            setup.install(self.root, self.repo, "claude", None)
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                setup.main()
+            self.assertEqual(json.loads(output.getvalue())["jobs_available"], 6)
+            self.assertFalse((self.base / ".codex").exists())
+            path = self.base / ".claude/CLAUDE.md"
+            saved = path.read_bytes()
+            path.write_bytes(saved.replace(b"engram-search", b"example"))
+            with self.assertRaisesRegex(ValueError, "CLAUDE.md"):
+                setup.main()
+            path.write_bytes(saved)
+            (self.base / ".claude/agents/engram-search.md").write_bytes(b"personal changes")
+            with self.assertRaisesRegex(ValueError, "engram-search.md"):
+                setup.main()
 
     def test_existing_skill_cannot_be_replaced(self):
         conflict = self.base / ".claude/skills/dreaming"
@@ -79,6 +148,9 @@ class SetupTests(unittest.TestCase):
         path.write_text("personal instructions", "utf-8")
         plan = setup.plan("both")
         self.assertEqual([item["action"] for item in plan], ["append Engram block", "create file"])
+        self.assertEqual([Path(item["search_agent"]).name for item in plan],
+                         ["engram-search.toml", "engram-search.md"])
+        self.assertFalse(any(item["agent_exists"] for item in plan))
         self.assertNotIn("personal instructions", str(plan))
         self.assertEqual(path.read_text("utf-8"), "personal instructions")
         self.assertFalse((folder / "skills").exists())
@@ -86,12 +158,14 @@ class SetupTests(unittest.TestCase):
 
     def test_rendered_jobs_bind_the_actual_private_clone(self):
         jobs = setup.jobs(self.root, self.repo)
-        self.assertEqual([j["at"] for j in jobs], [["10:00", "20:00"], ["10:00"], ["14:00"], ["11:00"], ["13:00"]])
-        self.assertEqual([j["days"] for j in jobs], ["daily", "daily", "sunday", "daily", "sunday"])
-        self.assertEqual([j.get("interval_weeks", 1) for j in jobs], [1, 1, 1, 1, 2])
+        self.assertEqual([j["at"] for j in jobs],
+                         [["10:00", "20:00"], ["10:00"], ["14:00"], ["11:00"], ["13:00"], ["12:00"]])
+        self.assertEqual([j["days"] for j in jobs], ["daily", "daily", "sunday", "daily", "sunday", "daily"])
+        self.assertEqual([j.get("interval_weeks", 1) for j in jobs], [1, 1, 1, 1, 2, 1])
         self.assertIn("アーカイブしますか？", jobs[2]["prompt"])
         self.assertIn("移動も終了扱いもしない", jobs[2]["prompt"])
-        for mode, job in zip(("dream", "timeline", "weekly", "skill-scout", "recall"), jobs):
+        self.assertIn("run.py begin curate", jobs[-1]["prompt"])
+        for mode, job in zip(("dream", "timeline", "weekly", "skill-scout", "recall", "curate"), jobs):
             self.assertEqual(job["timezone"], "Asia/Tokyo")
             self.assertIn(str(self.root), job["prompt"])
             self.assertIn(self.repo, job["prompt"])

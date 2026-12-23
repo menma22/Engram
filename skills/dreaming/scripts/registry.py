@@ -8,7 +8,10 @@ import yaml
 PROJECTS = Path("projects")
 ARCHIVE = Path("archive")
 LESSONS = "lessons-for-AI"
-ARTICLE_FOLDERS = ("knowledge", LESSONS)
+LIBRARY = Path("library")
+PEOPLE = Path("people")
+ARTICLE_FOLDERS = ("knowledge", LESSONS, "decisions", "successes")
+KINDS = {"decisions": "decision", "successes": "success", LESSONS: "lesson", "people": "person"}
 SKILLS = "skills"
 SKILL_FOLDERS = (f"{SKILLS}/work", f"{SKILLS}/tools")
 FOLDERS = (*ARTICLE_FOLDERS, "原資料", "tasks", SKILLS)
@@ -26,7 +29,7 @@ TABLES = {
 }
 STATES = [state for choices, _ in TABLES.values() for state in choices]
 PROJECT_FIELDS = "kind name status summary depends_on related_projects".split()
-ARTICLE_FIELDS = ("id title summary type tag project related_projects created_at as_of "
+ARTICLE_FIELDS = ("id title summary type tag people project related_projects created_at as_of "
                   "version human_approved must_read_when").split()
 START = "<!-- engram:links -->"
 END = "<!-- /engram:links -->"
@@ -117,6 +120,10 @@ def project_map(include_archived=False):
     def visit(base, parent, record=None):
         if parent:
             check_skill_folders(base)
+            for name in ("decisions", "successes"):
+                folder = base / name
+                require(not is_link(folder) and not (folder / "project.md").exists()
+                        and (not folder.exists() or folder.is_dir()), f"予約フォルダの衝突 {folder}")
         for folder in sorted(base.iterdir()):
             if folder.name in FOLDERS and parent:
                 continue

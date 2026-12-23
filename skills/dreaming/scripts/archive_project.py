@@ -10,7 +10,7 @@ from archive_links import link_updates
 from github_target import check_workspace, config
 from guard import git
 from registry import ARCHIVE, is_link, project_map, require
-from validate import INDEX, verify
+from validate import INDEX, LIBRARY_INDEX, PEOPLE_INDEX, verify
 
 
 def move(source, destination, changes, entries):
@@ -60,6 +60,7 @@ def archive(name, approvals=()):
     if approvals:
         require(sorted(approvals) == sorted(names), f"本人が承認した対象と子孫全件を照合してください {names}")
         entries = {root / INDEX} | {root / p["folder"] / "AGENTS.md" for p in projects.values()}
+        entries.update(root / p for p in (LIBRARY_INDEX, PEOPLE_INDEX) if p.exists())
         require(not any(is_link(path) for path in entries), "索引のリンク先には書き込めません")
         move(source, destination, changes, entries)
         plan["moved"] = True

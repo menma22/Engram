@@ -85,10 +85,12 @@ The [entry point](AGENTS.md) tells a new agent where to look. Start with the tim
 | **Dream** | Daily · 10:00 and 20:00 | Drafts from unprocessed sessions, checks evidence, links notes, reviews lessons and project rules, checks profiles and updates tasks. |
 | **Timeline** | Daily · 10:00 | Reconstructs the previous day independently and fills in later evidence. |
 | **Skill Scout** | Daily · 11:00 | Considers every purposeful request, including first attempts. Proposes workflows and supporting tools for your approval. |
-| **Weekly** | Sunday · 14:00 | Flags conflicting decisions, duplicate notes, stale information and broken links. |
+| **Weekly** | Sunday · 14:00 | Flags conflicting decisions, duplicate notes, stale information and broken links. Suggests finished or inactive projects and goals for [archiving](skills/dreaming/references/archive.md). |
 | **[Recall](skills/dreaming/references/recall.md)** | Every other Sunday · 13:00 | Tests whether another agent can find decisions, handle revisions, take over work, apply lessons and acknowledge missing evidence. |
 
 The [agent workflow](skills/dreaming/references/agents.md) separates drafting, linking, checking and integration. Dream, Timeline and Weekly use separate working copies and merge reviewed changes through private PRs. Skill Scout reports its findings to you without changing the repository. Dream advances its processing position only after confirming the result locally. [Recovery guide](skills/dreaming/references/operations.md)
+
+Weekly asks before archiving. Once you approve the project and its descendants, a separate change moves the whole folder to [archive/](archive/). The [project index](project-list.md) and each archived project preserve the original path back to its parents.
 
 ### What leaves your machine
 

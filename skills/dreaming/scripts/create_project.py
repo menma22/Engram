@@ -70,8 +70,9 @@ def main():
     args = parser.parse_args()
     try:
         check_workspace(PROJECTS)
-        projects = project_map()
-        for target in [INDEX, *(p["folder"] / "AGENTS.md" for p in projects.values())]:
+        registered = project_map(include_archived=True)
+        projects = {n: p for n, p in registered.items() if "original" not in p}
+        for target in [INDEX, *(p["folder"] / "AGENTS.md" for p in registered.values())]:
             require(not is_link(target) and (not target.exists() or target.is_file()),
                     f"索引の書き込み先を確認してください {target}")
         if args.upgrade_existing:
@@ -81,7 +82,7 @@ def main():
             return
         name = args.name
         project_name(name)
-        require(name.casefold() not in {n.casefold() for n in projects}, f"登録済み {name}")
+        require(name.casefold() not in {n.casefold() for n in registered}, f"登録済み（保管済みを含む） {name}")
         parent = parent_folder(args.parent, projects)
         require(args.summary and args.summary.strip(), "新規作成には --summary で概要を指定してください")
         relations(args.depends_on, "depends_on", name, projects)

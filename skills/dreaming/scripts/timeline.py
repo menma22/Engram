@@ -12,7 +12,7 @@ import re
 import subprocess
 from urllib.parse import quote
 
-from registry import FOLDERS
+from registry import FOLDERS, archive_info
 
 JST = timezone(timedelta(hours=9))
 DAY = r"\d{4}-\d{2}-\d{2}"
@@ -68,8 +68,10 @@ def link(remote, path, revision):
     return f"[{display(path)}]({target})"
 
 
-def project_label(path):
+def project_label(path, archived):
     parts = path.split("/")
+    if parts[0] == "archive" and len(parts) > 2 and parts[1] in archived:
+        parts = archived[parts[1]].split("/") + parts[2:]
     if parts[0] != "projects":
         return "共通"
     names = []
@@ -100,18 +102,29 @@ def sources(text):
     return result
 
 
-def read_sources(blobs):
+def read_blobs(blobs):
     if not blobs:
-        return {}
+        return
     stream = io.BytesIO(git("cat-file", "--batch", data=b"".join(oid + b"\n" for oid in sorted(blobs))))
-    index = {}
     for oid in sorted(blobs):
         found, kind, length = stream.readline().split()
         if found != oid or kind != b"blob":
-            raise ValueError("出典の取得に失敗しました")
-        index[oid] = sources(stream.read(int(length)).decode("utf-8", "replace"))
+            raise ValueError("Git のファイル取得に失敗しました")
+        yield oid, stream.read(int(length))
         stream.read(1)
-    return index
+
+
+def archive_origins(changes):
+    # 履歴は新しい順。未コミットの保管や復元を日誌に混ぜない。
+    records = {}
+    for _, _, _, _, _, previous, path, _, new in changes:
+        if re.fullmatch(r"archive/[^/]+/archive\.json", path):
+            records.setdefault(Path(path).parent, new)
+        if previous != path and re.fullmatch(r"archive/[^/]+/archive\.json", previous):
+            records.setdefault(Path(previous).parent, None)
+    blobs = dict(read_blobs({oid for oid in records.values() if oid}))
+    return {folder.name: archive_info(folder, blobs[oid])["original_path"]
+            for folder, oid in records.items() if oid}
 
 
 def history():
@@ -145,36 +158,41 @@ def collect(last, days):
                       stdout=subprocess.DEVNULL).returncode:
         return rows, delayed
     changes = list(history())
-    renamed = {}
+    archived = archive_origins(changes)
+    renamed = {original + "/": f"archive/{name}/" for name, original in archived.items()}
+
+    def current(path):
+        prefix = max((key for key in renamed if path.startswith(key)), key=len, default=None)
+        return renamed[prefix] + path[len(prefix):] if prefix else path
+
     for _, _, _, _, op, previous, path, *_ in changes:
         if (op == "R" and previous.startswith("projects/") and path.startswith("projects/")
                 and previous.endswith("/project.md") and path.endswith("/project.md")
                 and not Path(previous).parent.exists()):
             old_dir, new_dir = previous.removesuffix("project.md"), path.removesuffix("project.md")
-            renamed[old_dir] = renamed.get(new_dir, new_dir)
-
-    def current(path):
-        for prefix, dest in renamed.items():
-            if path.startswith(prefix):
-                return dest + path[len(prefix):]
-        return path
+            renamed[old_dir] = current(new_dir)
 
     def reference(path, rev):
-        if remote and current(path) != path:
+        dest = current(path)
+        if dest == path:
+            return link(remote, path, rev)
+        if remote:
             anchor = sha256(path.encode("utf-8")).hexdigest()
-            return f"[{display(current(path))}（移動前）]({remote}/commit/{rev}#diff-{anchor})"
-        return link(remote, path, rev)
+            target = f"{remote}/commit/{rev}#diff-{anchor}"
+        else:
+            target = "../" + quote(dest)
+        return f"[{display(dest)}（移動前）]({target})"
 
     ids = {blob for *_, path, old, new in changes if new and new != old and path.endswith(".md")
            for blob in (old, new) if blob}
-    index = read_sources(ids)
+    index = {oid: sources(data.decode("utf-8", "replace")) for oid, data in read_blobs(ids)}
     for stamp, rev, parent, subject, op, previous, path, old, new in reversed(changes):
         day = stamp.date()
         source_days = {d for d, _ in index.get(new, set()) - index.get(old, set())
                        if d < day and d <= last} if path.endswith(".md") else set()
         if day not in days and not source_days:
             continue
-        project = project_label(current(path))
+        project = project_label(current(path), archived)
         for prefix, dest in renamed.items():
             if re.match(re.escape(display(Path(prefix).name)) + r" (dream|timeline|weekly)-\d{8}-", subject):
                 subject = display(Path(dest).name) + subject[len(display(Path(prefix).name)):]

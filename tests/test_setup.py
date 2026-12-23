@@ -89,6 +89,8 @@ class SetupTests(unittest.TestCase):
         self.assertEqual([j["at"] for j in jobs], [["10:00", "20:00"], ["10:00"], ["14:00"], ["11:00"], ["13:00"]])
         self.assertEqual([j["days"] for j in jobs], ["daily", "daily", "sunday", "daily", "sunday"])
         self.assertEqual([j.get("interval_weeks", 1) for j in jobs], [1, 1, 1, 1, 2])
+        self.assertIn("アーカイブしますか？", jobs[2]["prompt"])
+        self.assertIn("移動も終了扱いもしない", jobs[2]["prompt"])
         for mode, job in zip(("dream", "timeline", "weekly", "skill-scout", "recall"), jobs):
             self.assertEqual(job["timezone"], "Asia/Tokyo")
             self.assertIn(str(self.root), job["prompt"])

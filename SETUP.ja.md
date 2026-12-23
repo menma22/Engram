@@ -58,7 +58,7 @@ Codexデスクトップで[登録手順](automations/README.md)に従い、`jobs
 | Dream | 毎日10時・20時 | 記事、AIの教訓、タスク、案件固有の指示とプロフィールを点検して統合 |
 | Timeline | 毎日10時 | 前日の日誌を独立して作成 |
 | Skill Scout | 毎日11時 | 前回からの会話を基に新規・改善候補を本人に提案。初回は前日11時から |
-| Weekly | 日曜14時 | 重複、矛盾、古い情報、リンクを点検 |
+| Weekly | 日曜14時 | 重複、矛盾、古い情報、リンクを点検。[案件と目標のアーカイブ](skills/dreaming/references/archive.md)は提案のみ |
 | [Recall](skills/dreaming/references/recall.md) | 隔週日曜13時 | 独立したAIに引き継ぎを試してもらい、根拠と回答を照合 |
 
 Skill Scoutは本人への提案、Recallは評価と報告まで。Recallは登録時に2週おきの指定も確認する。他の3処理は確認後に非公開PRを作成・マージする。会話原本、作業中の下書き、処理位置、InboxはGitの対象外。

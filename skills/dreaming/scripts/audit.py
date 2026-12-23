@@ -1,10 +1,12 @@
 """Read-only review candidates for the weekly memory audit."""
+import argparse
 from collections import defaultdict
 from datetime import date
 import json
 import re
 import unicodedata
 
+from archive_candidates import INACTIVE_DAYS, archive_candidates
 from guard import metadata
 from registry import ARTICLE_FOLDERS, PROJECTS
 
@@ -13,7 +15,7 @@ def normalize(text):
     return re.sub(r"[\s._\-・]+", "", unicodedata.normalize("NFKC", text).casefold())
 
 
-def audit():
+def audit(inactive_days=INACTIVE_DAYS):
     matches = defaultdict(list)
     tags = defaultdict(set)
     result = {"old_as_of": [], "few_links": [], "review": []}
@@ -35,8 +37,15 @@ def audit():
             result["review"].append(name)
     result["similar_titles"] = [v for v in matches.values() if len(v) > 1]
     result["similar_tags"] = [sorted(v) for v in tags.values() if len(v) > 1]
+    result["archive_candidates"], result["archive_review"] = archive_candidates(inactive_days)
     return result
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(), ensure_ascii=False, indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inactive-days", type=int, default=INACTIVE_DAYS,
+                        help="アーカイブを提案する無活動日数の目安（既定 %(default)s 日）")
+    args = parser.parse_args()
+    if args.inactive_days < 1:
+        parser.error("--inactive-days は1以上を指定してください")
+    print(json.dumps(audit(args.inactive_days), ensure_ascii=False, indent=2))

@@ -259,6 +259,19 @@ class ProjectsTest(unittest.TestCase):
         self.article.write_text(article, encoding="utf-8")
         return article
 
+    def test_archive_last_root_with_material(self):
+        from archive_project import archive
+        article = self.material()
+        verify(True)
+        archive("親", ["親"])
+        self.assertEqual(verify(), (1, 1))
+        self.assertEqual(read(Path("archive/親/knowledge/会話.md")), article)
+        self.assertEqual(Path("archive/親/原資料/図 1.png").read_bytes(), b"test")
+        with self.assertRaises(SystemExit):
+            run(create_article, "archive/親/knowledge/新規.md")
+        run(create_project, "次", "--summary", "再開")
+        self.assertEqual(verify(), (2, 1))
+
     def test_valid_material_and_duplicate_id(self):
         article = self.material()
         self.assertEqual(verify(True), (1, 1))

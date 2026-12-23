@@ -117,4 +117,6 @@ That is why the memory is made of files you can open, links you can follow and a
 
 ## Find a memory
 
+Keep one idea per file in [ideas/](ideas/). You can link it to projects later without committing to the work.
+
 Use the [search agent and command list](AGENTS.md) to follow a [person](people-list.md) across projects, look up [subject knowledge](library-list.md), or trace a decision to its source. The local search supports exact metadata filters and text matching.

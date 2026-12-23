@@ -95,4 +95,6 @@ python -X utf8 skills/dreaming/scripts/create_project.py "初版の印刷" --par
 
 ## 記憶を引き出す
 
+着手を決めていない案は [ideas/](ideas/) に一案ずつ残せます。関連する案件は後から指定できます。
+
 [検索担当とコマンド](AGENTS.md)から案件・目標、[分野別の知識](library-list.md)、[人物](people-list.md)、日誌へ進めます。人物を入口にして、別々の案件での決定とその原典も確認できます。[分け方と検査条件](docs/memory-routing.ja.md)

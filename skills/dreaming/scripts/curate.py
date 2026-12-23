@@ -22,7 +22,7 @@ def position(job, repo, now):
 
 
 def memories(work, state, base):
-    paths = ("--", "projects", "timeline", "profiles", "library", "people")
+    paths = ("--", "projects", "timeline", "profiles", "ideas", "library", "people")
     previous = state.get("base")
     if previous:
         git(work, "merge-base", "--is-ancestor", previous, base)

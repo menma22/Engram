@@ -70,9 +70,14 @@ if __name__ == "__main__":
         cli.add_argument("--" + flag)
     cli.add_argument("--archive", action="store_true", help="保管した案件も含める")
     cli.add_argument("--limit", type=int, default=20, help="表示件数。0で全件")
+    cli.add_argument("--count", action="store_true", help="表示上限に関係なく総件数だけを返す")
+    cli.add_argument("--ascii", action="store_true", help="文字コードが異なる処理系に渡すためJSON内の非ASCII文字をエスケープする")
     args = cli.parse_args()
     if args.limit < 0:
         cli.error("limit は0以上")
     hits = search(args.words, project=args.project, tag=args.tag, person=args.person,
                   kind=args.type, archive=args.archive)
-    print(json.dumps(dict(count=len(hits), hits=hits[:args.limit or None]), ensure_ascii=False, default=str))
+    if args.count:
+        print(len(hits))
+    else:
+        print(json.dumps(dict(count=len(hits), hits=hits[:args.limit or None]), ensure_ascii=args.ascii, default=str))

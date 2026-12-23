@@ -10,13 +10,13 @@ from uuid import UUID
 
 import yaml
 
+from archive_links import LINK, markdown_links
 from registry import (AI_RULES, ARTICLE_FIELDS, ARTICLE_TEMPLATE, COLUMNS, END, FOLDERS,
                       GOAL_HEADINGS, HEADINGS, LESSONS, LESSON_TEMPLATE, SKILL_FOLDERS,
                       START, STATES, TABLES, headings, project_map, read, relations, require, row,
                       split_file, strings, table_header)
 
 INDEX = Path("project-list.md")
-LINK = re.compile(r"\[[^\]\n]*\]\((<[^>\n]+>|(?:[^() \n]|\([^()\n]*\))+)(?:\s+\"[^\"]*\")?\)")
 SOURCE = ("サービス", "セッション", "メッセージ・時刻", "所在", "発言者", "裏づける内容")
 
 
@@ -45,7 +45,8 @@ def registered(file):
 
 def check_links(path, body, pending_index=False):
     targets = set()
-    for raw in LINK.findall(body):
+    for match in markdown_links(body):
+        raw = match.group(1)
         ref = urlsplit(raw.strip("<>"))
         if ref.scheme:
             require(len(ref.scheme) > 1 and ref.scheme.lower() not in ("file", "javascript", "data"),
@@ -77,12 +78,13 @@ def valid_date(value):
 
 def check_tasks(base):
     ids = set()
+    tables = {}
     for label, (allowed, extra) in TABLES.items():
         path = base / "tasks" / f"{label}.md"
         header, body = rows(path)
         require(header == COLUMNS + extra, f"{path} の列")
-        for record in body:
-            task = dict(zip(header, record))
+        tables[label] = [dict(zip(header, record)) for record in body]
+        for task in tables[label]:
             key = task["ID"]
             require(key not in ids, f"タスク ID 重複 {path} {key}")
             ids.add(key)
@@ -92,6 +94,7 @@ def check_tasks(base):
             if extra:
                 require(valid_date(task[extra[0]]), f"{path} {key} の{extra[0]}")
         check_links(path, read(path))
+    return tables
 
 
 def check_article(path, owner, projects, tags, types, ids):
@@ -157,17 +160,29 @@ def linked_names(names, projects, start=Path(".")):
                     for n in names if n) or "—"
 
 
+def lineage(p, projects, start=Path(".")):
+    names = [part.removeprefix("goal-") for part in p["original"].parts[1:]]
+    return " → ".join(linked_names([n], projects, start) if n in projects else n for n in names)
+
+
 def index_text(projects):
     output = "# プロジェクト一覧\n\nフォルダと各 project.md から自動生成。名称から各入口へ進めます。\n\n## 階層\n\n"
     table = table_header(["登録名", "種類", "状態", "対象範囲", "親", "依存先", "関連先"])
+    archived = []
     for name, p in projects.items():
         label = linked_names([name], projects)
         kind = "目標" if p["kind"] == "goal" else "プロジェクト"
+        if "original" in p:
+            archived.append(row([label, kind, p["status"], p["archived_at"][:10], lineage(p, projects)]))
+            continue
         output += "  " * (len(p["folder"].parts) - 2) + f"- {label}（{kind}）\n"
         summary = " ".join(p["summary"].splitlines()).replace("|", r"\|")
         table += row([label, kind, p["status"], summary, linked_names([p["parent"]], projects),
                       linked_names(p["depends_on"], projects),
                       linked_names(p["related_projects"], projects)])
+    if archived:
+        table += "\n## アーカイブ\n\n" + table_header(["登録名", "種類", "保管時の状態", "保管日", "元の階層"])
+        table += "".join(archived)
     return output + "\n## 一覧と関係\n\n" + table
 
 
@@ -185,6 +200,14 @@ def entry_text(p, projects, articles, lessons, materials, incoming):
     links = [link(base / "project.md", "概要と現状", base),
              f"[AIへの指示とルール](project.md#{AI_RULES.lower()})", link(INDEX, "全体の一覧", base)]
     lines = [" / ".join(links), ""]
+    if "original" in p:
+        lines += [f"**アーカイブ済み**　{p['archived_at'][:10]}。指示・手順は当時の記録。",
+                  f"元の階層　{lineage(p, projects, base)}", ""]
+    past = [n for n, q in projects.items() if "original" in q and not q["parent"]
+            and q["original"].parent.name.removeprefix("goal-") == name
+            and len(q["original"].parts) > 2]
+    if past:
+        lines.append(f"- 保管済みの子　{linked_names(past, projects, base)}")
     for title, names in (("親", [p["parent"]]), ("子", [n for n, q in projects.items() if q["parent"] == name]),
                          ("依存先", p["depends_on"]), ("関連先", p["related_projects"])):
         if any(names):
@@ -193,8 +216,9 @@ def entry_text(p, projects, articles, lessons, materials, incoming):
         lines.append("")
     lines += ["## タスク", "", " / ".join(
         link(base / "tasks" / f"{label}.md", label, base) for label in TABLES)]
-    lines += ["", "## スキル", "", "[仕事のマニュアル](skills/work/) / [補助スキル](skills/tools/)", "",
-              "この案件、適用範囲の合う親（近い順）、ルートの `skills/` の順に探す。共通の手順は複製せず正本を参照する。"]
+    lines += ["", "## スキル", "", "[仕事のマニュアル](skills/work/) / [補助スキル](skills/tools/)"]
+    if "original" not in p:
+        lines += ["", "この案件、適用範囲の合う親（近い順）、ルートの `skills/` の順に探す。共通の手順は複製せず正本を参照する。"]
     for title, folder, files in (("記憶記事", "knowledge", articles), ("AI教訓", LESSONS, lessons),
                                 ("原資料", "原資料", materials)):
         lines += ["", f"## [{title}]({folder}/)", ""]
@@ -217,7 +241,7 @@ def files_in(folder):
 
 
 def verify(write=False):
-    projects = project_map()
+    projects = project_map(include_archived=True)
     require(projects, "登録された取り組みがありません")
     tags, types = registered("tag-list.md"), registered("type-list.md")
     ids, generated, done = set(), {}, set()

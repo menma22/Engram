@@ -1,9 +1,12 @@
 """Engram のプロジェクトと記憶記事で共有する読み書き。"""
+from datetime import datetime
+import json
 from pathlib import Path
 import re
 import yaml
 
 PROJECTS = Path("projects")
+ARCHIVE = Path("archive")
 LESSONS = "lessons-for-AI"
 ARTICLE_FOLDERS = ("knowledge", LESSONS)
 SKILLS = "skills"
@@ -90,11 +93,28 @@ def headings(body):
     return {key.strip(): value.strip() for key, value in zip(parts[1::2], parts[2::2])}
 
 
-def project_map():
+def archive_info(folder, content=None):
+    record = folder / "archive.json"
+    if content is None:
+        require(not is_link(record), f"保管記録のリンク {record}")
+        content = read(record)
+    data = json.loads(content)
+    require(isinstance(data, dict) and isinstance(data.get("original_path"), str)
+            and isinstance(data.get("archived_at"), str), f"保管記録を確認 {record}")
+    parts = data["original_path"].split("/")
+    require(len(parts) >= 2 and parts[0] == "projects" and parts[-1] == folder.name
+            and datetime.fromisoformat(data["archived_at"]).utcoffset() is not None,
+            f"元のパスと日時を確認 {record}")
+    for part in parts[1:]:
+        project_name(part.removeprefix("goal-"))
+    return data
+
+
+def project_map(include_archived=False):
     result = {}
     used = set()
 
-    def visit(base, parent):
+    def visit(base, parent, record=None):
         if parent:
             check_skill_folders(base)
         for folder in sorted(base.iterdir()):
@@ -111,12 +131,21 @@ def project_map():
                     f"{folder} の kind または name")
             require(name.casefold() not in used, f"登録名の重複 {name}")
             used.add(name.casefold())
-            result[name] = dict(data, folder=folder, parent=parent, body=body)
-            visit(folder, name)
+            entry = dict(data, folder=folder, parent=parent, body=body)
+            info = archive_info(folder) if base == ARCHIVE else record
+            if info:
+                entry["original"] = Path(info["original_path"], *folder.parts[2:])
+                entry["archived_at"] = info["archived_at"]
+            result[name] = entry
+            visit(folder, name, info)
 
     require(not is_link(PROJECTS), "projects のリンクは使えません")
     if PROJECTS.exists():
         visit(PROJECTS, None)
+    if include_archived:
+        require(not is_link(ARCHIVE), "archive のリンクは使えません")
+        if ARCHIVE.exists():
+            visit(ARCHIVE, None)
     return result
 
 

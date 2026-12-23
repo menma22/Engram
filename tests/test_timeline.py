@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import quote
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/dreaming/scripts/timeline.py"
@@ -127,6 +128,44 @@ class TimelineTest(unittest.TestCase):
         self.assertIn("NewProject dream-", body)
         self.assertIn(f"/commit/{first}#diff-", body)
         self.assertIn("projects/NewProject/project.md", body)
+
+    def test_archive_preserves_ancestry_and_relinks_earlier_days(self):
+        original = "projects/親/goal-子"
+        project = self.root / original
+        article = "孫/knowledge/記憶.md"
+        (project / article).parent.mkdir(parents=True)
+        (project / "project.md").write_text("進行中", "utf-8")
+        (project / article).write_text("記憶", "utf-8")
+        first = self.commit("2026-12-20T09:00:00+09:00")
+        self.timeline("--since", "2026-12-20")
+        archived = self.root / "archive/goal-子"
+        archived.parent.mkdir()
+        project.rename(archived)
+        record = {"original_path": original, "archived_at": "2026-12-21T09:00:00+09:00"}
+        (archived / "archive.json").write_text(json.dumps(record), "utf-8")
+        (archived / "project.md").write_text("完了", "utf-8")
+        self.commit("2026-12-21T09:00:00+09:00")
+        (archived / "archive.json").write_text("編集中", "utf-8")
+        self.timeline()
+        before = self.root / "timeline/2026-12-20.md"
+        after = self.root / "timeline/2026-12-21.md"
+        target = f"archive/goal-子/{article}"
+        earlier = before.read_text("utf-8")
+        self.assertIn(f"[{target}（移動前）]", earlier)
+        self.assertIn(f"/commit/{first}#diff-", earlier)
+        self.assertIn("| 親 / 子 / 孫 |", earlier)
+        change = after.read_text("utf-8")
+        self.assertIn(f"[{target}](", change)
+        self.assertIn("| 親 / 子 / 孫 |", change)
+        self.assertIn("| 親 / 子 |", change)
+
+        self.git("remote", "set-url", "origin", "../offline")
+        self.timeline()
+        for day in (before, after):
+            body = day.read_text("utf-8")
+            self.assertIn(f"](../{quote(target)})", body)
+            self.assertNotIn("](../projects/", body)
+        self.assertEqual(self.timeline()["updated"], [])
 
     def test_broken_markers_preserve_document(self):
         self.timeline()

@@ -6,7 +6,7 @@ All six jobs run **on your computer**, where the source files live. Their defini
 | --- | --- | --- |
 | Dream | Every day at 10:00 and 20:00 | Consolidate unprocessed sessions and inbox files. Update human and agent tasks. |
 | Timeline | Every day at 10:00 | Reconstruct yesterday from source conversations and Git. Repair missing dates and late entries independently. |
-| Skill Scout | Daily · 11:00 | Suggest new or improved skills when recurring or hard-won steps have a repeatable payoff. |
+| Skill Scout | Daily · 11:00 | Consider even one quick adjustment on a first attempt. Suggest new or improved skills when the method can help again. |
 | [Curate](../skills/dreaming/references/curate.md) | Daily · 12:00 | Review decisions and demonstrated successes using two agents and one shared input. |
 | Weekly | Sundays at 14:00 | Review duplicates, conflicting claims, old information, tags, hierarchy and links. Suggest [projects and goals to archive](../skills/dreaming/references/archive.md). Only a separate, approved change moves them. |
 | Recall | Every other Sunday at 13:00 | Give fresh agents questions about integrated records. Check their answers against evidence chosen in advance. |

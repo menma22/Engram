@@ -1,26 +1,45 @@
 import argparse
+from pathlib import Path
 import re
 
 import yaml
 
 from github_target import check_workspace
 from registry import (AI_RULES, COLUMNS, END, FOLDERS, GOAL_HEADINGS, HEADINGS, LESSONS,
-                      PROJECTS, START, STATES, TABLES, create, headings, project_map, project_name,
-                      relations, require, table_header)
+                      PROJECTS, SKILLS, SKILL_FOLDERS, START, STATES, TABLES, create, headings,
+                      is_link, project_map, project_name, relations, require, table_header)
+from validate import INDEX, verify
+
+
+def parent_folder(value, projects):
+    if value is None:
+        return PROJECTS
+    if value in projects:
+        return projects[value]["folder"]
+    path = Path(value)
+    for folder in [PROJECTS, *(p["folder"] for p in projects.values())]:
+        if path == folder or path == folder.absolute():
+            return folder
+    raise ValueError(f"未登録の親 {value}")
+
+
+def prepare_folders(base, children):
+    for child in children:
+        folder = base / child
+        folder.mkdir(exist_ok=True)
+        if child not in ("tasks", SKILLS) and not any(folder.iterdir()):
+            create(folder / ".gitkeep", "")
 
 
 def upgrade_existing(projects):
     for p in projects.values():
         base = p["folder"]
         folder = base / LESSONS
-        require(not (base / "project.md").is_symlink() and not folder.is_symlink()
+        require(not is_link(base / "project.md") and not is_link(folder)
                 and (not folder.exists() or folder.is_dir() and not (folder / "tasks").is_dir()),
                 f"既存のファイルまたはリンクを確認してください {base}")
     for p in projects.values():
-        folder = p["folder"] / LESSONS
-        folder.mkdir(exist_ok=True)
-        if not any(folder.iterdir()):
-            create(folder / ".gitkeep", "")
+        prepare_folders(p["folder"], (LESSONS, SKILLS, *SKILL_FOLDERS))
         sections = headings(p["body"])
         if sections.get(AI_RULES):
             continue
@@ -41,10 +60,10 @@ def main():
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("name", nargs="?")
     action.add_argument("--upgrade-existing", action="store_true",
-                        help="既存の取り組みにAI教訓のフォルダと固有の指示欄を補う")
+                        help="既存の取り組みにスキル・AI教訓のフォルダと固有の指示欄を補う")
     parser.add_argument("--kind", choices=("project", "goal"), default="project")
     parser.add_argument("--summary", help="新規作成時に必須")
-    parser.add_argument("--parent")
+    parser.add_argument("--parent", help="親の登録名またはフォルダ。最上位は projects/ または省略")
     parser.add_argument("--status", choices=STATES, default="進行中")
     parser.add_argument("--depends-on", action="append", default=[])
     parser.add_argument("--related-project", action="append", default=[])
@@ -52,6 +71,9 @@ def main():
     try:
         check_workspace(PROJECTS)
         projects = project_map()
+        for target in [INDEX, *(p["folder"] / "AGENTS.md" for p in projects.values())]:
+            require(not is_link(target) and (not target.exists() or target.is_file()),
+                    f"索引の書き込み先を確認してください {target}")
         if args.upgrade_existing:
             require(projects, "登録された取り組みがありません")
             upgrade_existing(projects)
@@ -60,11 +82,10 @@ def main():
         name = args.name
         project_name(name)
         require(name.casefold() not in {n.casefold() for n in projects}, f"登録済み {name}")
-        require(not args.parent or args.parent in projects, f"未登録の親 {args.parent}")
+        parent = parent_folder(args.parent, projects)
         require(args.summary and args.summary.strip(), "新規作成には --summary で概要を指定してください")
         relations(args.depends_on, "depends_on", name, projects)
         relations(args.related_project, "related_projects", name, projects)
-        parent = projects[args.parent]["folder"] if args.parent else PROJECTS
         goal = args.kind == "goal"
         path = parent / (("goal-" if goal else "") + name)
         meta = dict(kind=args.kind, name=name, status=args.status, summary=args.summary,
@@ -77,13 +98,14 @@ def main():
         path.mkdir(parents=True, exist_ok=False)
         create(path / "project.md", content)
         create(path / "AGENTS.md", f"# {name}\n\n{START}\n{END}\n")
-        for child in FOLDERS:
-            (path / child).mkdir()
-            if child != "tasks":
-                create(path / child / ".gitkeep", "")
+        prepare_folders(path, (*FOLDERS, *SKILL_FOLDERS))
         for label, (_, extra) in TABLES.items():
             create(path / "tasks" / f"{label}.md",
                    f"# {label}\n\n" + table_header(COLUMNS + extra))
+        try:
+            verify(write=True)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            raise ValueError(f"{path} は作成済み。次の問題を解消後に validate.py --write を実行してください。{exc}") from exc
         print(path.as_posix())
     except (OSError, ValueError, yaml.YAMLError) as exc:
         parser.error(str(exc))

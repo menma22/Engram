@@ -124,6 +124,15 @@ def guard(work, mode, base):
         names.append(name)
         path = inside(work, name)
         parts = Path(name).parts
+        if parts[0] == "projects" and "skills" in name.casefold().split("/")[2:]:
+            if (mode in {"dream", "weekly"} and status == "A"
+                    and parts[-3:] in {("skills", "work", ".gitkeep"), ("skills", "tools", ".gitkeep")}
+                    and (path.parents[2] / "project.md").is_file()
+                    and path.is_file() and path.stat().st_size == 0):
+                continue
+            raise ValueError(f"自動統合でスキルは変更できません {name}")
+        if original != name and "skills" in Path(original.casefold()).parts[2:]:
+            raise ValueError(f"自動統合でスキルは移動できません {original}")
         if mode == "timeline":
             if not re.fullmatch(r"timeline/\d{4}-\d\d-\d\d\.md", name):
                 raise ValueError(f"日誌以外の変更 {name}")

@@ -30,7 +30,7 @@
 ```text
 SETUP.md に従って Engram を Codex と Claude Code に導入して。
 記憶は自分の非公開リポジトリに保存する。automations/README.md に従って
-定期実行4件を Codex に登録し、保存先と次回の実行時刻を確認して。
+定期実行5件を Codex に登録し、保存先と次回の実行時刻を確認して。
 ```
 
 手動で導入する場合はリポジトリのルートで実行します。
@@ -56,8 +56,9 @@ python -X utf8 setup_engram.py start
 | --- | --- | --- |
 | Dream | 毎日10時・20時 | 未処理の会話と資料から作る記事、人とAIのタスク |
 | Timeline | 毎日10時 | 前日分の日誌と変更ファイルへのリンク。Dream とは独立して作成 |
-| Skill Scout | 毎日11時 | 前回の確認以降の仕事から、新しいスキルと既存スキルの改善を本人に提案 |
+| Skill Scout | 毎日11時 | 初回も含め、目的のある依頼を全件確認。仕事と補助手順の新規・改善を本人に提案 |
 | Weekly | 日曜14時 | 重複や矛盾、古くなった情報、タグの揺れ、リンク切れの確認結果 |
+| [Recall](skills/dreaming/references/recall.md) | 隔週日曜13時 | 別のAIが判断の更新や未決事項を含めて仕事を引き継げるか評価 |
 
 [記憶記事](skills/dreaming/references/記憶記事のひな形.md)は具体的な目的を一つ持ちます。見出し・小見出しで論点を分け、並列の項目は箇条書きに、順序が大切な手順は番号付きリストにします。関連資料にはリンクと関係の説明を添え、その次に原本出典を書きます。
 
@@ -66,6 +67,14 @@ PRのマージは編集の記録です。本人が明示的に承認・却下す
 ### 次のAIが迷わないために
 
 「なぜ24時間にしたのか」は判断の記録。「本番へ適用する前に試験中の条件を照合する」は次のAIに残す教訓。プロジェクトごとに [教訓](skills/dreaming/references/AI教訓のひな形.md) を `lessons-for-AI/` に1件1ファイルでまとめます。朝夕の統合で、本人が決めた案件のルールを `project.md` に、継続する希望とAIの役割を[プロフィール](profiles/README.md)に反映します。
+
+案件の `skills/work/` に依頼された仕事の手順、`skills/tools/` に判断や操作の補助を置きます。複数の案件に同じ手順が使えるときは、適用範囲の合う親かルートで共有します。[配置の考え方と記憶の評価](docs/recall-and-skills.ja.md)
+
+非公開の作業コピーで親の登録名と目的を指定すると、ひな形と索引が一度にそろいます。最上位には `--parent projects/` を指定し、目標には `--kind goal` を加えます。[作成例と更新方法](skills/dreaming/references/projects.md)
+
+```sh
+python -X utf8 skills/dreaming/scripts/create_project.py "初版の印刷" --parent "出版" --summary "初版を印刷して納品する"
+```
 
 直近の仕事には日誌、案件にはプロジェクトの入口、手順には [スキル](skills/README.md) を使います。[参照先の早見表](AGENTS.md)・[設計の考え方](docs/agent-memory.md)・[第二の脳とAI記憶の比較](docs/memory-systems.ja.md)
 

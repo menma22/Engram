@@ -68,6 +68,18 @@ class LessonGuardTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "自動統合の対象外"):
                 guard(self.work, "dream", base)
 
+    def test_dream_scaffolds_but_cannot_write_skills(self):
+        base = git(self.work, "write-tree")
+        folder = "projects/親/goal-目標"
+        self.stage(f"{folder}/project.md", "目標")
+        for category in ("work", "tools"):
+            self.stage(f"{folder}/skills/{category}/.gitkeep", "")
+        self.assertEqual(len(guard(self.work, "dream", base)), 3)
+        self.stage(f"{folder}/skills/work/example/SKILL.md", "手順")
+        for mode in ("dream", "weekly"):
+            with self.assertRaisesRegex(ValueError, "スキル"):
+                guard(self.work, mode, base)
+
     def test_rename_cannot_move_a_skill_into_profiles(self):
         path = self.stage("skills/example/SKILL.md", "例")
         base = git(self.work, "write-tree")

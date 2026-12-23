@@ -59,11 +59,12 @@ Codexデスクトップで[登録手順](automations/README.md)に従い、`jobs
 | Timeline | 毎日10時 | 前日の日誌を独立して作成 |
 | Skill Scout | 毎日11時 | 前回からの会話を基に新規・改善候補を本人に提案。初回は前日11時から |
 | Weekly | 日曜14時 | 重複、矛盾、古い情報、リンクを点検 |
+| [Recall](skills/dreaming/references/recall.md) | 隔週日曜13時 | 独立したAIに引き継ぎを試してもらい、根拠と回答を照合 |
 
-Skill Scoutは本人への提案のみ。他の3処理は確認後に非公開PRを作成・マージする。会話原本、作業中の下書き、処理位置、InboxはGitの対象外。
+Skill Scoutは本人への提案、Recallは評価と報告まで。Recallは登録時に2週おきの指定も確認する。他の3処理は確認後に非公開PRを作成・マージする。会話原本、作業中の下書き、処理位置、InboxはGitの対象外。
 
 ## 更新・復旧・解除
 
-- 以前の版を使っている場合、定期実行を一時停止し、旧版の処理を完了する。`.git/engram/` の `dream`・`timeline`・`weekly` に `active.json` が残っていないことを確認する。個人の記事と設定を保ち、必要な変更だけを非公開の変更ブランチに取り込む。[既存プロジェクトの更新手順](skills/dreaming/references/projects.md)に沿って指示欄と教訓フォルダを追加する。PRのマージ後、手元の `main` を同期し、導入時と同じクライアントで `start` と `check` を実行する。定期処理の指示も更新する。
+- 以前の版を使っている場合、定期実行を一時停止し、旧版の処理を完了する。`.git/engram/` の `dream`・`timeline`・`weekly` に `active.json` が残っていないことを確認する。個人の記事と設定を保ち、必要な変更だけを非公開の変更ブランチに取り込む。[既存プロジェクトの更新手順](skills/dreaming/references/projects.md)に沿って指示欄、教訓、案件別の skills/work と skills/tools を追加する。PRのマージ後、手元の `main` を同期し、導入時と同じクライアントで `start` と `check` を実行する。定期処理の指示も更新する。
 - 設定中に失敗した場合、保存先と既存のスキルを確認してから非公開側で再開する。作業中のデータ、`.git/engram/`、Inboxは保持する。[処理の再開方法](skills/dreaming/references/operations.md)も参照する。
 - 解除する場合は定期処理を停止し、各設定ファイルの Engram 専用区間を外す。非公開側を指していることを確かめた `skills/dreaming` のリンクだけを解除する。リンク先のスキル本体は残す。バックアップ復元時は、その後に加えた他の設定を巻き戻さないよう差分を確認する。新しいセッションで確認する。保存先と履歴はそのまま残る。

@@ -6,7 +6,7 @@ Engram shares one private memory between Codex and Claude Code. The scheduled ag
 
 ## Before installation
 
-Review the [agent instructions](install/global.md) and [four job definitions](automations/jobs.json). Once the Python dependencies below are installed, you can inspect the local paths without writing to either client, opening conversation logs, contacting GitHub or starting jobs.
+Review the [agent instructions](install/global.md) and [five job definitions](automations/jobs.json). Once the Python dependencies below are installed, you can inspect the local paths without writing to either client, opening conversation logs, contacting GitHub or starting jobs.
 
 ```sh
 python -B -X utf8 setup_engram.py plan
@@ -54,19 +54,19 @@ python -X utf8 setup_engram.py check
 python -X utf8 setup_engram.py jobs
 ```
 
-For scheduled operation, use the [Codex registration procedure](automations/README.md) now. If you requested setup including scheduling, the agent should complete registration and verify all four entries. Dream, Timeline and Weekly can publish reviewed changes to your private repository. Skill Scout only reports candidates to you. It reviews local conversations from the previous day at 11:00 Japan time on its first run, then from the previous successful review. If you requested manual use only, stop after the check. Claude Code can run the same workflow manually.
+For scheduled operation, use the [Codex registration procedure](automations/README.md) now. If you requested setup including scheduling, the agent should complete registration and verify all five entries, including Recall every other Sunday at 13:00 in Japan. Dream, Timeline and Weekly can publish reviewed changes to your private repository. Recall reports handoff quality and keeps its test records local. Skill Scout only reports candidates to you. It reviews local conversations from the previous day at 11:00 Japan time on its first run, then from the previous successful review. If you requested manual use only, stop after the check. Claude Code can run the same workflow manually.
 
 **Before enabling jobs**, make sure the accessible conversations and documents may be processed by your configured agents and that reviewed summaries and permitted attachments may be stored in your private GitHub repository. The first runs can process older local sessions in batches. Git history persists after a file changes. Keep restricted material out of the collection sources.
 
 ## Updating or disconnecting
 
-Before upgrading, pause scheduled runs. Complete pending work on the current version and check that no `.git/engram/{dream,timeline,weekly}/active.json` remains. Preserve private articles, profiles and `.git/engram/`. Bring in the reviewed code and instructions on a branch. From that private clone, use `python -X utf8 skills/dreaming/scripts/create_project.py --upgrade-existing` to add missing project fields and lesson folders, then run `python -X utf8 skills/dreaming/scripts/validate.py --write` and `python -X utf8 skills/dreaming/scripts/validate.py`. Review the changes in a private PR. After merging, sync the clean local `main`, repeat `start` with the same clients and update existing job IDs before adding any missing jobs.
+Before upgrading, pause scheduled runs. Complete pending work on the current version and check that no `.git/engram/{dream,timeline,weekly}/active.json` remains. Preserve private articles, profiles and `.git/engram/`. Bring in the reviewed code and instructions on a branch. From that private clone, use `python -X utf8 skills/dreaming/scripts/create_project.py --upgrade-existing` to add missing project fields, lesson folders and project skills/work and skills/tools, then run `python -X utf8 skills/dreaming/scripts/validate.py --write` and `python -X utf8 skills/dreaming/scripts/validate.py`. Review the changes in a private PR. After merging, sync the clean local `main`, repeat `start` with the same clients and update existing job IDs before adding any missing jobs.
 
-To disconnect, pause the four local jobs. In each enabled client remove only the section from `<!-- engram:begin -->` through `<!-- engram:end -->` and detach only the `skills/dreaming` link after verifying its target. Keep the source directory intact. Compare with the backup before restoring any file that may contain newer unrelated edits. Restart the clients to check the result. The private repository and its history remain yours.
+To disconnect, pause the five local jobs. In each enabled client remove only the section from `<!-- engram:begin -->` through `<!-- engram:end -->` and detach only the `skills/dreaming` link after verifying its target. Keep the source directory intact. Compare with the backup before restoring any file that may contain newer unrelated edits. Restart the clients to check the result. The private repository and its history remain yours.
 
 ## If something interrupts setup
 
 - Confirm the active GitHub account and the private clone's fetch and push destinations. Engram requires a user-owned private repository with `main` as its default branch and no fork relationship.
 - If creation succeeded but the first push did not, check the new repository's identity and privacy before finishing the push from the new clone. Resume with `start` inside the private clone.
 - For an existing installation, preserve `.git/engram/` and `inbox/` when moving the folder. They hold local state and unprocessed files. Update skill links and re-register the prompts after a move.
-- Pause the four jobs before disconnecting. Remove only the marked Engram block and the verified link for each client. Keep your private repository and local files until you have checked your backups.
+- Pause the five jobs before disconnecting. Remove only the marked Engram block and the verified link for each client. Keep your private repository and local files until you have checked your backups.

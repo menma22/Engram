@@ -31,7 +31,7 @@ Review [which AI settings will change](SETUP.md#before-installation) or run `pyt
 
 ```text
 Follow SETUP.md to install Engram for Codex and Claude Code. Use a private
-repository for my memory. Register and verify the four local Codex jobs
+repository for my memory. Register and verify the five local Codex jobs
 from automations/README.md. Report the private path and the next run times.
 ```
 
@@ -68,18 +68,25 @@ Each note has a stable ID, a specific purpose, a summary of up to 200 characters
 
 ### What the next agent needs
 
-A decision records what the team chose. An [AI lesson](skills/dreaming/references/AI教訓のひな形.md) records how to handle the next similar situation. Each project keeps its rules in `project.md` and one lesson per file in `lessons-for-AI/`. [Profiles](profiles/README.md) distinguish your preferences from an agent’s role. [Reusable skills](skills/README.md) live at the root of the same repository.
+A decision records what the team chose. An [AI lesson](skills/dreaming/references/AI教訓のひな形.md) records how to handle the next similar situation. Each project keeps its rules in `project.md` and one lesson per file in `lessons-for-AI/`. [Profiles](profiles/README.md) distinguish your preferences from an agent’s role. Each project stores [skills](skills/README.md) for complete jobs in `skills/work/` and supporting techniques in `skills/tools/`. Share a single copy at the nearest applicable parent or at the root. The shared `dreaming` skill keeps its original path.
+
+Create a project in your private working copy. The command also builds its index and updates the parent. Replace the example names with your own. For a top-level project, use `--parent projects/`. Add `--kind goal` to track an outcome.
+
+```sh
+python -X utf8 skills/dreaming/scripts/create_project.py "Print edition" --parent "Publishing" --summary "Deliver the first print run"
+```
 
 The [entry point](AGENTS.md) tells a new agent where to look. Start with the timeline for recent work, narrow the search to the project, then follow the evidence. [Design notes](docs/agent-memory.md) · [Related work (Japanese)](docs/memory-systems.ja.md)
 
-### Four local jobs
+### Five local jobs
 
 | Job | Japan time | What changes |
 | --- | --- | --- |
 | **Dream** | Daily · 10:00 and 20:00 | Drafts from unprocessed sessions, checks evidence, links notes, reviews lessons and project rules, checks profiles and updates tasks. |
 | **Timeline** | Daily · 10:00 | Reconstructs the previous day independently and fills in later evidence. |
-| **Skill Scout** | Daily · 11:00 | Proposes new skills or revisions from recent work. You decide what to adopt. |
+| **Skill Scout** | Daily · 11:00 | Considers every purposeful request, including first attempts. Proposes workflows and supporting tools for your approval. |
 | **Weekly** | Sunday · 14:00 | Flags conflicting decisions, duplicate notes, stale information and broken links. |
+| **[Recall](skills/dreaming/references/recall.md)** | Every other Sunday · 13:00 | Tests whether another agent can find decisions, handle revisions, take over work, apply lessons and acknowledge missing evidence. |
 
 The [agent workflow](skills/dreaming/references/agents.md) separates drafting, linking, checking and integration. Dream, Timeline and Weekly use separate working copies and merge reviewed changes through private PRs. Skill Scout reports its findings to you without changing the repository. Dream advances its processing position only after confirming the result locally. [Recovery guide](skills/dreaming/references/operations.md)
 
